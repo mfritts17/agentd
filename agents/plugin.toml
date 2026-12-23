@@ -1,0 +1,75 @@
+# Agents: herdr-style status of coding agents in the Noctalia bar.
+#
+# The `agentd` Rust binary (the repo root) does the work: agent hooks feed it
+# session state, and `agentd watch` streams a JSON snapshot on every change,
+# with each session mapped to its niri window. The service entry owns that
+# stream and publishes it as plugin state; the bar widget, the panel and the
+# launcher provider only render it and run `agentd focus|interrupt|stop`.
+#
+# The plugin directory must stay named after the id's last part ("agents"):
+# Noctalia looks plugins up by that name inside a path source.
+
+id = "marcf/agents"
+name = "Agents"
+version = "0.2.0"
+# 56 for notification action buttons (click a notification to jump to the agent)
+plugin_api = 56
+author = "marcf"
+license = "MIT"
+dependencies = ["agentd"]
+tags = ["bar", "panel", "service", "launcher", "ai", "development"]
+icon = "robot"
+description = "Status of running coding agents: who needs you, who is done, who is working. Click to jump to its window."
+
+[[setting]]
+key = "agentd_command"
+type = "string"
+label_key = "settings.agentd_command.label"
+description_key = "settings.agentd_command.description"
+default = "agentd"
+
+[[setting]]
+key = "notify"
+type = "bool"
+label_key = "settings.notify.label"
+description_key = "settings.notify.description"
+default = true
+
+[[setting]]
+key = "urgent_bell"
+type = "bool"
+label_key = "settings.urgent_bell.label"
+description_key = "settings.urgent_bell.description"
+default = true
+
+[[service]]
+id = "service"
+entry = "service.luau"
+
+[[widget]]
+id = "bar"
+entry = "bar.luau"
+
+  [[widget.setting]]
+  key = "hide_when_empty"
+  type = "bool"
+  label_key = "settings.hide_when_empty.label"
+  description_key = "settings.hide_when_empty.description"
+  default = false
+
+[[panel]]
+id = "panel"
+entry = "panel.luau"
+width = 460
+height = 580
+placement = "attached"
+position = "auto"
+open_near_click = true
+
+# Type `/ag` in the launcher to search sessions; Enter jumps to one.
+[[launcher_provider]]
+id = "search"
+entry = "launcher.luau"
+prefix = "ag"
+glyph = "robot"
+include_in_global_search = false

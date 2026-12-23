@@ -1,14 +1,58 @@
 --!nonstrict
 -- Panel: sessions grouped by status (Needs you / Done / Working / Idle).
--- Clicking a card focuses that agent's niri window and closes the panel.
+-- Click a card to jump to the agent. Hover actions: Interrupt (tmux/kitty
+-- sessions) and End (click twice to confirm).
 
 local shared = require("./shared.luau")
 
 local snapshot = noctalia.state.get("agents.state")
+local confirmStop = nil -- session id armed for "End"
+local errorText = nil
+
+local render
+
+local function showError(message)
+  errorText = message
+  render()
+end
 
 local function focus(id)
   shared.focus(id)
   panel.close()
+end
+
+local function actions(s)
+  local buttons = {}
+  if type(s.mux) == "table" and s.mux.kind then
+    table.insert(buttons, ui.button({
+      text = "Interrupt",
+      glyph = "player-stop",
+      variant = "ghost",
+      controlSize = "sm",
+      tooltip = "Send Esc to the agent's " .. s.mux.kind .. " " .. (s.mux.kind == "tmux" and "pane" or "tab"),
+      onClick = function()
+        shared.run("interrupt", s.id, showError)
+      end,
+    }))
+  end
+  local armed = confirmStop == s.id
+  table.insert(buttons, ui.button({
+    text = armed and "Click to end" or "End",
+    glyph = "x",
+    variant = armed and "destructive" or "ghost",
+    controlSize = "sm",
+    tooltip = "End this session (SIGTERM)",
+    onClick = function()
+      if confirmStop == s.id then
+        confirmStop = nil
+        shared.run("stop", s.id, showError)
+      else
+        confirmStop = s.id
+      end
+      render()
+    end,
+  }))
+  return ui.row({ gap = 4, justify = "end" }, buttons)
 end
 
 local function card(s, now)
@@ -17,7 +61,7 @@ local function card(s, now)
     ui.row({ gap = 8, align = "center" }, {
       ui.box({ width = 9, height = 9, radius = 5, fill = info.color }),
       ui.label({ text = shared.name(s), fontWeight = "semibold", flexGrow = 1, maxLines = 1 }),
-      ui.label({ text = shared.ago(s.updated, now), color = "on_surface_variant", fontSize = 11 }),
+      ui.label({ text = shared.when(s, now), color = "on_surface_variant", fontSize = 11 }),
     }),
   }
   if s.detail ~= nil and s.detail ~= "" then
@@ -26,6 +70,11 @@ local function card(s, now)
   if s.prompt ~= nil and s.prompt ~= "" then
     table.insert(lines, ui.label({ text = "› " .. s.prompt, color = "on_surface_variant", fontSize = 11, maxLines = 1 }))
   end
+  local facts = shared.facts(s)
+  table.insert(lines, ui.row({ gap = 6, align = "center" }, {
+    ui.label({ text = facts, color = "on_surface_variant", fontSize = 10, flexGrow = 1, maxLines = 1 }),
+    actions(s),
+  }))
   return ui.column({
     key = s.id,
     gap = 4,
@@ -41,13 +90,16 @@ local function card(s, now)
   }, lines)
 end
 
-local function render()
+render = function()
   local snap = snapshot or { sessions = {}, counts = {} }
   local sessions = snap.sessions or {}
   local counts = snap.counts or {}
-  local now = snap.now or os.time()
+  local now = os.time()
 
   local body = {}
+  if errorText ~= nil then
+    table.insert(body, ui.label({ key = "err", text = errorText, color = "error", fontSize = 12 }))
+  end
   if snap.available == false then
     table.insert(body, ui.label({ text = snap.error or "agentd unavailable", color = "error" }))
   elseif #sessions == 0 then
@@ -96,9 +148,21 @@ noctalia.state.watch("agents.state", function(value)
   render()
 end)
 
+-- second ticks keep the "working 3m" timers live while the panel is open
+function update()
+  render()
+end
+
 function onOpen(_context)
   snapshot = noctalia.state.get("agents.state")
+  confirmStop = nil
+  errorText = nil
+  panel.setWantsSecondTicks(true)
   render()
+end
+
+function onClose()
+  panel.setWantsSecondTicks(false)
 end
 
 render()
