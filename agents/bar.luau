@@ -68,7 +68,11 @@ local function render()
   else
     local rows = {}
     for _, s in ipairs(sessions) do
-      table.insert(rows, { key = shared.name(s), value = shared.info(s.status).label .. " · " .. (s.detail or "") })
+      local value = shared.info(s.status).label .. " · " .. shared.when(s)
+      if s.detail ~= nil and s.detail ~= "" then
+        value = value .. " · " .. s.detail
+      end
+      table.insert(rows, { key = shared.name(s), value = value })
     end
     barWidget.setTooltip(rows)
   end

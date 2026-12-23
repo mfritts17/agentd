@@ -9,6 +9,10 @@
       "label": "Notifications",
       "description": "Notify when an agent needs you or finishes while its window is not focused."
     },
+    "urgent_bell": {
+      "label": "Mark window urgent",
+      "description": "Ring the terminal bell when an unfocused agent needs you, so niri marks its window urgent."
+    },
     "hide_when_empty": {
       "label": "Hide when no agents",
       "description": "Hide the widget while no agent session is running."
