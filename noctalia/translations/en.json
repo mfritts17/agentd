@@ -1,0 +1,17 @@
+{
+  "title": "Agents",
+  "settings": {
+    "agentd_command": {
+      "label": "agentd command",
+      "description": "Name or absolute path of the agentd binary."
+    },
+    "notify": {
+      "label": "Notifications",
+      "description": "Notify when an agent needs you or finishes while its window is not focused."
+    },
+    "hide_when_empty": {
+      "label": "Hide when no agents",
+      "description": "Hide the widget while no agent session is running."
+    }
+  }
+}
