@@ -1,0 +1,56 @@
+# Agents: herdr-style status of coding agents (Claude Code) in the Noctalia bar.
+#
+# The `agentd` Rust binary (the repo root) does the work: Claude Code hooks
+# feed it session state, and `agentd watch` streams a JSON snapshot on every
+# change, with each session mapped to its niri window. The service entry owns
+# that stream and publishes it as plugin state; the bar widget and the panel
+# only render it and send focus requests back.
+
+id = "marcf/agents"
+name = "Agents"
+version = "0.1.0"
+plugin_api = 43
+author = "marcf"
+license = "MIT"
+dependencies = ["agentd"]
+tags = ["bar", "panel", "service", "ai", "development"]
+icon = "robot"
+description = "Status of running coding agents: who needs you, who is done, who is working. Click to jump to its niri window."
+
+[[setting]]
+key = "agentd_command"
+type = "string"
+label_key = "settings.agentd_command.label"
+description_key = "settings.agentd_command.description"
+default = "agentd"
+
+[[setting]]
+key = "notify"
+type = "bool"
+label_key = "settings.notify.label"
+description_key = "settings.notify.description"
+default = true
+
+[[service]]
+id = "service"
+entry = "service.luau"
+
+[[widget]]
+id = "bar"
+entry = "bar.luau"
+
+  [[widget.setting]]
+  key = "hide_when_empty"
+  type = "bool"
+  label_key = "settings.hide_when_empty.label"
+  description_key = "settings.hide_when_empty.description"
+  default = false
+
+[[panel]]
+id = "panel"
+entry = "panel.luau"
+width = 440
+height = 520
+placement = "attached"
+position = "auto"
+open_near_click = true
