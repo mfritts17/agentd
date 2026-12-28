@@ -170,10 +170,11 @@ render = function()
   end
 
   local summary = string.format(
-    "%d needs you · %d done · %d working",
+    "%d needs you · %d done · %d working · %d idle",
     counts.blocked or 0,
     counts.done or 0,
-    counts.working or 0
+    counts.working or 0,
+    counts.idle or 0
   )
 
   panel.render(ui.column({ gap = 10, padding = 14 }, {
