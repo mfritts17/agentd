@@ -96,11 +96,11 @@ prefix = "wt"
 glyph = "git-branch"
 include_in_global_search = false
 
-# Type `/new <branch>` to open a terminal in a worktree for that branch, created
+# Type `/worktree <branch>` to open a terminal in a worktree for that branch, created
 # when there is none, with Claude started in it.
 [[launcher_provider]]
 id = "new"
 entry = "new.luau"
-prefix = "new"
+prefix = "worktree"
 glyph = "plus"
 include_in_global_search = false

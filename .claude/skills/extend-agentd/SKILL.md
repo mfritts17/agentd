@@ -29,7 +29,7 @@ agents/service.luau ── noctalia.state.set("agents.state", snapshot), notific
    │                          a session has asking_pid
    ├─▶ agents/launcher.luau   `/ag` search
    ├─▶ agents/worktrees.luau  `/wt` search
-   └─▶ agents/new.luau        `/new <branch>`: worktree + terminal + Claude
+   └─▶ agents/new.luau        `/worktree <branch>`: worktree + terminal + Claude
 actions: shared.run(action, id[, text]) ──▶ `agentd focus|interrupt|decide|send|stop <id>`
 ```
 

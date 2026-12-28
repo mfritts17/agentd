@@ -154,7 +154,7 @@ fn repos_path() -> PathBuf {
     home().join(".local/state/agentd/repos")
 }
 
-/// Common git dirs, one per line: `/new` and `/wt` still know them after a reboot.
+/// Common git dirs, one per line: `/worktree` and `/wt` still know them after a reboot.
 fn load_repos() -> BTreeSet<PathBuf> {
     fs::read_to_string(repos_path()).unwrap_or_default().lines().map(PathBuf::from).collect()
 }

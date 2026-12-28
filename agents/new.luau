@@ -1,5 +1,5 @@
 --!nonstrict
--- Launcher provider: type `/new` and a branch name; Enter opens a terminal with
+-- Launcher provider: type `/worktree` and a branch name; Enter opens a terminal with
 -- Claude in a worktree for that branch, of the repository you're in.
 
 local shared = require("./shared.luau")
