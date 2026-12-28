@@ -3,7 +3,7 @@
 
 use serde_json::{json, Value};
 use std::fs;
-use std::io::Write;
+use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -240,4 +240,32 @@ fn sessions_in_linked_worktrees_show_branch_and_repo() {
             {"path": linked, "branch": "feat/login"},
         ]}])
     );
+}
+
+#[test]
+fn watch_remembers_repositories_across_restarts() {
+    let env = Env::new("known-repos");
+    let repo = env.path("app");
+    write(&repo.join(".git/HEAD"), "ref: refs/heads/main\n");
+    let first_line = || {
+        let mut watch = Command::new(env!("CARGO_BIN_EXE_agentd"))
+            .arg("watch")
+            .env("XDG_RUNTIME_DIR", &env.dir)
+            .env("HOME", &env.dir)
+            .env_remove("NIRI_SOCKET")
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut line = String::new();
+        BufReader::new(watch.stdout.take().unwrap()).read_line(&mut line).unwrap();
+        watch.kill().unwrap();
+        watch.wait().unwrap();
+        serde_json::from_str::<Value>(&line).unwrap()
+    };
+    env.run(&["report", "--agent", "claude", "--id", "k1", "--status", "working", "--cwd", repo.to_str().unwrap()], "");
+    first_line();
+    env.run(&["report", "--agent", "claude", "--id", "k1", "--status", "end"], "");
+
+    let snap = first_line();
+    assert_eq!((&snap["total"], &snap["repos"][0]["root"]), (&json!(0), &json!(repo)));
 }

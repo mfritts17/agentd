@@ -2,11 +2,11 @@
 //! info, and `agentd watch`, which streams one per change.
 
 use crate::approve;
-use crate::git::{branch, locate, repo, Repo};
+use crate::git::{branch, locate, repo, Here, Repo};
 use crate::mux::{detect_mux, window_root, Mux};
 use crate::niri::{by_pid, follow, niri_windows, Followed};
-use crate::procfs::{alive, ancestors};
-use crate::session::{load, lock, now, priority, save, session_path, state_dir, Session};
+use crate::procfs::{alive, ancestors, terminal_cwd};
+use crate::session::{home, load, lock, now, priority, save, session_path, state_dir, Session};
 use crate::transcript::{transcript_usage, UsageCache};
 use serde_json::{json, Value};
 use std::collections::{BTreeSet, HashMap};
@@ -31,6 +31,9 @@ pub fn cached<V: Clone>(cache: &mut Cache<V>, key: String, ttl: Duration, make: 
     v
 }
 
+/// (worktree, branch, common git dir)
+type Place = (String, String, PathBuf);
+
 const GIT_TTL: Duration = Duration::from_secs(3);
 
 /// State carried between snapshots by `watch` (fresh for one-shot commands).
@@ -40,11 +43,12 @@ pub struct Ctx {
     usage: UsageCache,
     /// by (pid, pid_start): a process's environment never changes
     mux: HashMap<(u32, u64), Option<Mux>>,
-    /// cwd -> (worktree, branch, common git dir)
-    places: Cache<Option<(String, String, PathBuf)>>,
-    /// every repository a session ran in, while `watch` runs
+    places: Cache<Option<Place>>,
+    /// every repository a session ran in; `watch` keeps them in `repos_path()`
     repos: BTreeSet<PathBuf>,
     repo: Cache<Option<Repo>>,
+    /// where the last focused window is: nothing is focused while the launcher is open
+    here: Option<Here>,
     /// session files as of the state dir's mtime
     stored: Option<(Option<SystemTime>, Vec<Session>)>,
     niri: Option<Followed>,
@@ -66,6 +70,14 @@ fn stored(ctx: &mut Ctx) -> &[Session] {
         ctx.stored = Some((mtime, sessions));
     }
     &ctx.stored.as_ref().unwrap().1
+}
+
+fn place(places: &mut Cache<Option<Place>>, cwd: &str) -> Option<Place> {
+    cached(places, cwd.into(), GIT_TTL, || {
+        let p = locate(Path::new(cwd))?;
+        let worktree = p.worktree.canonicalize().unwrap_or(p.worktree);
+        Some((worktree.to_string_lossy().into(), branch(&p.git), p.common))
+    })
 }
 
 /// Live sessions (dead ones are pruned) with mux, window, transcript and git info.
@@ -112,13 +124,7 @@ pub fn collect(ctx: &mut Ctx, mark_seen: bool) -> Vec<Session> {
                 s.asking_pid = 0;
             }
             if !s.cwd.is_empty() {
-                let cwd = s.cwd.clone();
-                let place = cached(&mut ctx.places, cwd.clone(), GIT_TTL, || {
-                    let p = locate(Path::new(&cwd))?;
-                    let worktree = p.worktree.canonicalize().unwrap_or(p.worktree);
-                    Some((worktree.to_string_lossy().into(), branch(&p.git), p.common))
-                });
-                if let Some((worktree, branch, common)) = place {
+                if let Some((worktree, branch, common)) = place(&mut ctx.places, &s.cwd) {
                     s.worktree = worktree;
                     s.branch = branch;
                     ctx.repos.insert(common);
@@ -129,6 +135,36 @@ pub fn collect(ctx: &mut Ctx, mark_seen: bool) -> Vec<Session> {
     }
     out.sort_by(|a, b| priority(&a.status).cmp(&priority(&b.status)).then(b.updated.cmp(&a.updated)));
     out
+}
+
+/// Follow the focused window: its agent's folder, else the one its terminal is in.
+fn update_here(ctx: &mut Ctx, sessions: &[Session]) {
+    let focused = ctx.niri.as_ref().and_then(|f| f.lock().unwrap().as_ref()?.values().find(|w| w.1).map(|w| w.0));
+    let Some(pid) = focused else { return };
+    let agent = sessions.iter().find(|s| s.focused && !s.cwd.is_empty()).map(|s| s.cwd.clone());
+    let cwd = agent.or_else(|| terminal_cwd(pid).map(|p| p.to_string_lossy().into()));
+    ctx.here = cwd.and_then(|cwd| {
+        let (worktree, branch, common) = place(&mut ctx.places, &cwd)?;
+        let repo = cached(&mut ctx.repo, common.to_string_lossy().into(), GIT_TTL, || repo(&common))?;
+        Some(Here { worktree, branch, repo })
+    });
+}
+
+fn repos_path() -> PathBuf {
+    home().join(".local/state/agentd/repos")
+}
+
+/// Common git dirs, one per line: `/new` and `/wt` still know them after a reboot.
+fn load_repos() -> BTreeSet<PathBuf> {
+    fs::read_to_string(repos_path()).unwrap_or_default().lines().map(PathBuf::from).collect()
+}
+
+fn save_repos(repos: &BTreeSet<PathBuf>) {
+    let path = repos_path();
+    let text: String = repos.iter().map(|r| format!("{}\n", r.display())).collect();
+    let tmp = path.with_extension("tmp");
+    let _ = fs::create_dir_all(path.parent().unwrap());
+    let _ = fs::write(&tmp, text).and_then(|_| fs::rename(&tmp, &path));
 }
 
 /// The repositories sessions have run in, with their worktrees.
@@ -201,7 +237,8 @@ fn ring_bell(s: &Session) {
 pub fn cmd_watch(interval_ms: u64, bell: bool) -> ExitCode {
     let mut out = std::io::stdout().lock();
     let (wake, woken) = channel();
-    let mut ctx = Ctx { niri: Some(follow(wake)), ..Default::default() };
+    let mut known = load_repos();
+    let mut ctx = Ctx { niri: Some(follow(wake)), repos: known.clone(), ..Default::default() };
     let interval = Duration::from_millis(interval_ms);
     let mut last = String::new();
     let mut last_emit = Instant::now() - Duration::from_secs(3600);
@@ -226,6 +263,12 @@ pub fn cmd_watch(interval_ms: u64, bell: bool) -> ExitCode {
         previous = Some(sessions.iter().map(|s| (s.id.clone(), s.status.clone())).collect());
 
         let mut snap = snapshot_json(&sessions, &repos(&mut ctx));
+        update_here(&mut ctx, &sessions);
+        snap["here"] = json!(ctx.here);
+        if ctx.repos != known {
+            known = ctx.repos.clone();
+            save_repos(&known);
+        }
         // compare without the clock so only real changes emit
         snap.as_object_mut().unwrap().remove("now");
         let key = snap.to_string();

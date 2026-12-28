@@ -33,6 +33,11 @@ anything else.
   Up / Down (or `k` / `j`) move between agents and Enter jumps to the selected
   one. Worktrees without an agent aren't listed; `/wt` finds those, and
   `agentd worktree add|remove` creates and removes them.
+- **New worktree + Claude:** type `/new fix-login` in the launcher and press Enter: a
+  terminal opens with Claude running in a new worktree of the repository your
+  focused window is in, branched from what is checked out there. A branch that
+  already has a worktree is opened instead. Repositories agents have run in are
+  listed below it.
 - **Launcher:** type `/ag` in the Noctalia launcher to search sessions by
   project, activity or prompt, or `/wt` to search worktrees by repository,
   branch or path; Enter jumps to one.
@@ -248,6 +253,7 @@ agents/              the Noctalia plugin (marcf/agents); the folder name must ma
   approve.luau       approve dialog (a layer)
   launcher.luau      `/ag` launcher provider
   worktrees.luau     `/wt` launcher provider
+  new.luau           `/new` launcher provider
   shared.luau        status vocabulary, formatting, agentd actions
 flake.nix            package + NixOS module
 ```

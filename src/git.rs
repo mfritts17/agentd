@@ -22,6 +22,14 @@ pub struct Repo {
     pub worktrees: Vec<Worktree>,
 }
 
+/// The worktree of the folder you're in, and its repository.
+#[derive(Serialize, Clone, PartialEq, Debug)]
+pub struct Here {
+    pub worktree: String,
+    pub branch: String,
+    pub repo: Repo,
+}
+
 /// Where a directory sits in git: its worktree's root, that worktree's git
 /// dir, and the repository's common git dir.
 #[derive(Clone)]
@@ -85,7 +93,8 @@ fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
 }
 
 /// `agentd worktree add <dir> <branch>`: a worktree for `branch` beside the
-/// repository's main checkout, as `<repo>-<branch>`; prints its path.
+/// repository's main checkout, as `<repo>-<branch>`; prints its path. A new
+/// branch starts from what `dir` has checked out.
 /// `agentd worktree remove <path>`: git refuses one with uncommitted changes.
 pub fn cmd_worktree(args: &[String]) -> ExitCode {
     let arg = |i: usize| args.get(i).map(String::as_str);
@@ -112,7 +121,7 @@ fn add(dir: &Path, name: &str) -> ExitCode {
     let result = if exists {
         git(&root, &["worktree", "add", &path_arg, name])
     } else {
-        git(&root, &["worktree", "add", "-b", name, &path_arg])
+        git(dir, &["worktree", "add", "-b", name, &path_arg])
     };
     match result {
         Ok(_) => {

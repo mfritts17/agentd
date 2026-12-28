@@ -28,7 +28,8 @@ agents/service.luau ── noctalia.state.set("agents.state", snapshot), notific
    ├─▶ agents/approve.luau    approve dialog (a [[layer]]), shown by the service while
    │                          a session has asking_pid
    ├─▶ agents/launcher.luau   `/ag` search
-   └─▶ agents/worktrees.luau  `/wt` search
+   ├─▶ agents/worktrees.luau  `/wt` search
+   └─▶ agents/new.luau        `/new <branch>`: worktree + terminal + Claude
 actions: shared.run(action, id[, text]) ──▶ `agentd focus|interrupt|decide|send|stop <id>`
 ```
 
@@ -46,7 +47,8 @@ tmux / kitty / wezterm; `transcript.rs`; `git.rs` worktrees and
 - **The snapshot is the contract.** `snapshot_json()` emits
   `{sessions, repos, counts{blocked,done,working,idle}, total, now}`; each
   session is the `Session` struct, each repo `{name, root, worktrees[{path,
-  branch}]}` (main worktree first). Persisted fields: `id, agent, pid,
+  branch}]}` (main worktree first). `watch` adds `here`, the `{worktree, branch, repo}` of
+  the last focused window (null outside git). Persisted fields: `id, agent, pid,
   pid_start, cwd, project, status, detail, prompt, started, updated, since,
   worked, waited, transcript, asking_pid, request` (`asking_pid` is the hook
   waiting on the approve dialog; `collect()` zeroes it once that pid is gone). Derived each snapshot and cleared by `save()`:
