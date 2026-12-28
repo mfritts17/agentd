@@ -9,17 +9,7 @@
       forAll = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
     in {
       packages = forAll (pkgs: {
-        default = pkgs.rustPlatform.buildRustPackage {
-          pname = "agentd";
-          version = "0.2.0";
-          src = self;
-          cargoLock.lockFile = ./Cargo.lock;
-          meta = {
-            description = "Tracks coding-agent sessions and maps them to niri windows";
-            license = pkgs.lib.licenses.mit;
-            mainProgram = "agentd";
-          };
-        };
+        default = pkgs.callPackage ./package.nix { };
       });
 
       # puts agentd on PATH (including the Noctalia user service's PATH)

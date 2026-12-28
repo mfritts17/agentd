@@ -60,7 +60,7 @@ entry = "bar.luau"
 [[panel]]
 id = "panel"
 entry = "panel.luau"
-width = 460
+width = 960
 height = 580
 placement = "attached"
 position = "auto"

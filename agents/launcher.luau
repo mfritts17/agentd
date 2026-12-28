@@ -4,6 +4,15 @@
 
 local shared = require("./shared.luau")
 
+-- The launcher draws result glyphs at a fixed size, so use thin glyphs that
+-- fill less of the slot than the panel's (bell, circle-check, ...)
+local GLYPH = {
+  blocked = "exclamation-mark",
+  done = "check",
+  working = "dots",
+  idle = "minus",
+}
+
 local function haystack(s)
   return table.concat({ shared.name(s), s.agent or "", s.detail or "", s.prompt or "" }, " ")
 end
@@ -22,6 +31,12 @@ function onQuery(query)
     if score ~= nil then
       local info = shared.info(s.status)
       local subtitle = info.label .. " · " .. shared.when(s, now)
+      -- facts (model, context) go in the subtitle: `badge` is drawn in the
+      -- icon slot in place of the glyph, so a long badge hid the status icon
+      local facts = shared.facts(s)
+      if facts ~= "" then
+        subtitle = subtitle .. " · " .. facts
+      end
       if s.detail ~= nil and s.detail ~= "" then
         subtitle = subtitle .. " · " .. s.detail
       end
@@ -29,8 +44,7 @@ function onQuery(query)
         id = s.id,
         title = shared.name(s),
         subtitle = subtitle,
-        glyph = info.glyph,
-        badge = shared.facts(s),
+        glyph = GLYPH[s.status] or GLYPH.idle,
         score = score,
       })
     end
