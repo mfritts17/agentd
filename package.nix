@@ -1,13 +1,13 @@
 { lib, rustPlatform }:
 
-# Only the Rust files are in src, so editing the Noctalia plugin (agents/)
+# Only the Rust sources and tests, so editing the Noctalia plugin (agents/)
 # doesn't trigger a rebuild.
 rustPlatform.buildRustPackage {
   pname = "agentd";
   version = "0.2.0";
   src = lib.fileset.toSource {
     root = ./.;
-    fileset = lib.fileset.unions [ ./Cargo.toml ./Cargo.lock ./src ];
+    fileset = lib.fileset.unions [ ./Cargo.toml ./Cargo.lock ./src ./tests ];
   };
   cargoLock.lockFile = ./Cargo.lock;
   meta = {

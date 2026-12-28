@@ -4,7 +4,7 @@
 # session state, and `agentd watch` streams a JSON snapshot on every change,
 # with each session mapped to its niri window. The service entry owns that
 # stream and publishes it as plugin state; the bar widget, the panel and the
-# launcher provider only render it and run `agentd focus|interrupt|stop`.
+# launcher providers only render it and run `agentd <command>`.
 #
 # The plugin directory must stay named after the id's last part ("agents"):
 # Noctalia looks plugins up by that name inside a path source.
@@ -19,7 +19,7 @@ license = "MIT"
 dependencies = ["agentd"]
 tags = ["bar", "panel", "service", "launcher", "ai", "development"]
 icon = "robot"
-description = "Status of running coding agents: who needs you, who is done, who is working. Click to jump to its window."
+description = "Status of running coding agents: who needs you, who is done, who is working. Click to jump to its window, or switch between the worktrees they run in."
 
 [[setting]]
 key = "agentd_command"
@@ -72,4 +72,13 @@ id = "search"
 entry = "launcher.luau"
 prefix = "ag"
 glyph = "robot"
+include_in_global_search = false
+
+# Type `/wt` to search the worktrees of repositories agents run in; Enter jumps
+# to the worktree's agent, or opens a terminal there.
+[[launcher_provider]]
+id = "worktrees"
+entry = "worktrees.luau"
+prefix = "wt"
+glyph = "git-branch"
 include_in_global_search = false

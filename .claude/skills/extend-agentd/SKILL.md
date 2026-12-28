@@ -1,6 +1,6 @@
 ---
 name: extend-agentd
-description: How agentd and its Noctalia plugin fit together, and how to add features to them, test them, and reload them safely. Use before changing anything in this repo - src/main.rs (the agentd binary), agents/ (the marcf/agents plugin), or flake.nix - and when asked to add a status, an agent adapter (codex, opencode, gemini, aider...), a panel/bar/launcher feature, a notification, a multiplexer (tmux, kitty, zellij, wezterm), or a CLI command.
+description: How agentd and its Noctalia plugin fit together, and how to add features to them, test them, and reload them safely. Use before changing anything in this repo - src/ (the agentd binary), tests/, agents/ (the marcf/agents plugin), or flake.nix - and when asked to add a status, an agent adapter (codex, opencode, gemini, aider...), a panel/bar/launcher feature, a notification, a multiplexer (tmux, kitty, wezterm, zellij), worktree features, or a CLI command.
 ---
 
 # Extending agentd
@@ -17,32 +17,46 @@ adapters (write one file per session, atomic tmp+rename)
         ▼
 $XDG_RUNTIME_DIR/agentd/sessions/<id>.json
         │
-agentd watch [ms] [--bell] ── collect(): prune dead pids, detect_mux (tmux/kitty from
-        │                     the agent's environ), window via niri IPC, transcript usage
+agentd watch [ms] [--bell] ── collect(): prune dead pids, detect_mux (tmux/kitty/wezterm
+        │                     from the agent's environ), window via niri's event stream,
+        │                     transcript usage + interrupts, branch/worktree from .git
         ▼ one JSON line per change (+5 s heartbeat)
 agents/service.luau ── noctalia.state.set("agents.state", snapshot), notifications
-   ├─▶ agents/bar.luau       dots (click = focus), count, tooltip
-   ├─▶ agents/panel.luau     grouped cards, Interrupt / End
-   └─▶ agents/launcher.luau  `/ag` search
-actions: shared.run(action, id) ──▶ `agentd focus|interrupt|stop <id>`
+   ├─▶ agents/bar.luau        dots (click = focus), count, tooltip
+   ├─▶ agents/panel.luau      Sessions view (grouped cards, Allow / Interrupt / End,
+   │                          reply box) and Worktrees view (per repo, add / remove)
+   ├─▶ agents/launcher.luau   `/ag` search
+   └─▶ agents/worktrees.luau  `/wt` search
+actions: shared.run(action, id[, text]) ──▶ `agentd focus|interrupt|send|stop <id>`
+         shared.worktree(args)          ──▶ `agentd worktree add|remove ...`
 ```
 
-- **All process/compositor/multiplexer logic lives in Rust** (`src/main.rs`).
+Rust modules (`src/`): `main.rs` dispatch and `USAGE`; `adapters.rs` hook /
+codex-notify / report; `session.rs` the `Session` file, `lock()`, statuses;
+`watch.rs` `collect()`, `snapshot_json()`, `watch`; `commands.rs` list / focus
+/ interrupt / send / stop; `niri.rs` IPC and event stream; `mux.rs`
+tmux / kitty / wezterm; `transcript.rs`; `git.rs` worktrees and
+`agentd worktree`; `install.rs`; `procfs.rs` /proc and `run()` / `output()`.
+
+- **All process/compositor/multiplexer/git logic lives in Rust** (`src/`).
   The Luau side only renders the snapshot and runs `agentd <subcommand>`. Keep
   it that way: new data means a new field in the snapshot, not new shell calls
   in Luau.
 - **The snapshot is the contract.** `snapshot_json()` emits
-  `{sessions, counts{blocked,done,working,idle}, total, now}`; each session is
-  the `Session` struct. Persisted fields: `id, agent, pid, pid_start, cwd,
-  project, status, detail, prompt, started, updated, working_since,
-  transcript`. Derived each snapshot and cleared by `save()`: `model,
-  context_tokens, mux, window_id, focused`. Adding a field: `#[serde(default)]`
+  `{sessions, repos, counts{blocked,done,working,idle}, total, now}`; each
+  session is the `Session` struct, each repo `{name, root, worktrees[{path,
+  branch}]}` (main worktree first). Persisted fields: `id, agent, pid,
+  pid_start, cwd, project, status, detail, prompt, started, updated, since,
+  worked, waited, transcript`. Derived each snapshot and cleared by `save()`:
+  `model, context_tokens, mux, window_id, focused, worktree, branch`
+  (`saved_ms`, the file's mtime, is never serialized). Adding a field: `#[serde(default)]`
   (old state files must still parse); if it's derived, clear it in `save()`;
   read it in Luau defensively (`s.field ~= nil and s.field ~= ""`).
 - **Statuses** are exactly `blocked | done | working | idle` (`STATUSES` in
   Rust, whose order is the priority; `shared.ORDER`/`shared.STATUS` in Luau). A
   new status goes in all of them plus `counts` in `snapshot_json()`. Change
-  status only through `Session::set_status()` - it maintains `working_since`.
+  status only through `Session::set_status()` - it maintains `since` and adds
+  the finished stretch to `worked` / `waited`.
 
 ## Hard rules
 
@@ -52,14 +66,18 @@ actions: shared.run(action, id) ──▶ `agentd focus|interrupt|stop <id>`
 2. **Never trust ids from outside.** Session ids become file names: keep
    `valid_id()` (alphanumeric, `-`, `_`, ≤128 chars). In Luau, ids go to
    `runAsync` as argv tables via `shared.run()`, never into `sh -c` strings.
-3. **State writes are atomic** (`save()`: tmp file + rename). `watch` may
-   rewrite a file (done → idle in `mark_idle()`); it re-reads first and only
-   writes if `updated` is unchanged, so an adapter write that just landed wins.
-   Keep that compare-before-write pattern for any watch-side mutation.
-4. **`watch` stays cheap and exits when stdout closes.** It runs every 400 ms:
-   spawn no processes per tick (tmux lookups are cached 3 s in `Ctx`,
-   transcripts by size+mtime). Don't swallow stdout write errors, or every
-   Noctalia reload leaks a process.
+3. **State writes are atomic** (`save()`: tmp file + rename) and every
+   load-modify-save holds `lock()` (flock on the state dir), so parallel hooks
+   don't overwrite each other. `watch` may rewrite a file (done → idle, or
+   interrupted → idle, in `mark_idle()`); it re-reads first and only writes if
+   `status` and `updated` are unchanged, so an adapter write that just landed
+   wins. Keep that compare-before-write pattern for any watch-side mutation.
+4. **`watch` stays cheap and exits when stdout closes.** It wakes on niri
+   events and otherwise every 400 ms: spawn no processes per tick (tmux and
+   git lookups are cached 3 s in `Ctx` with `cached()`, mux by pid, transcripts
+   by size+mtime, session files by the state dir's mtime). Read git state from
+   `.git` files (`git.rs`), never by running `git`. Don't swallow stdout write
+   errors, or every Noctalia reload leaks a process.
 5. **Dependencies:** `serde` and `serde_json` only, plus std. Talk to niri over
    `$NIRI_SOCKET` with `niri_request()`, not `niri msg`. External tools (tmux,
    kitty, kill) only through `run()`, only when a session actually uses them.
@@ -103,7 +121,7 @@ The session file is agent-agnostic: an adapter only creates and updates
    parse safely - Codex gets a single line prepended, nothing else touched.
 6. README: the status table, Setup, and Limitations (say what is untested).
 
-### Add a multiplexer (zellij, wezterm, ...)
+### Add a multiplexer (zellij, ...)
 
 1. `detect_mux()`: recognize it from the agent's environment
    (`proc_env(pid)`) and return a `Mux { kind, target, socket }`.
@@ -111,9 +129,10 @@ The session file is agent-agnostic: an adapter only creates and updates
    process (true for any server-based multiplexer), return the pid of the
    client's terminal; cache the lookup in `Ctx`.
 3. `mux_select()`: select the pane/tab before niri focus.
-4. `cmd_interrupt()`: how to send Esc to it.
-5. Panel: `shared.facts()` shows `mux.kind`; the Interrupt button appears for
-   any `mux`, so make sure interrupt works before adding detection.
+4. `mux_text()` and `mux_key()`: type literal text, and press one key byte
+   (Esc, Enter); interrupt, send and Allow all go through them.
+5. Panel: `shared.facts()` shows `mux.kind`; Allow, Interrupt and the reply
+   box appear for any `mux`, so make sure typing works before adding detection.
 
 ### Add a field to cards / tooltip / launcher
 
@@ -157,7 +176,10 @@ row/column of glyphs, labels, boxes and buttons. Callbacks receive strings.
 Run from the repo root. Use fresh `mktemp -d` dirs for scratch state and fake
 homes, and never `rm -rf` a variable you reassigned (like `HOME`).
 
-1. **Build:** `cargo build --release` with no warnings.
+1. **Build and test:** `cargo build --release` with no warnings, then
+   `cargo test --release`. `tests/cli.rs` drives the binary end to end in a
+   scratch runtime dir and home per test; a new adapter, status rule or
+   snapshot field gets a case there (the nix build runs them too).
 2. **Adapters, isolated:** a scratch runtime dir keeps real sessions untouched:
 
    ```sh
@@ -203,6 +225,9 @@ homes, and never `rm -rf` a variable you reassigned (like `HOME`).
    still running fails, and each failure pops an error notification on the
    user's screen. A one-off `unknown widget "marcf/agents:bar"` warning right
    after a reload is normal.
+   Noctalia runs the `agentd` on *its* PATH, which on NixOS is the system
+   (flake input) build, not `~/.local/bin`: check
+   `readlink -f /proc/$(pgrep -x agentd)/exe` before trusting what you see.
 7. **Look at it:** a fake session in the *real* runtime dir, then screenshots:
 
    ```sh
@@ -210,7 +235,8 @@ homes, and never `rm -rf` a variable you reassigned (like `HOME`).
    noctalia msg panel-toggle marcf/agents:panel; sleep 1
    niri msg action screenshot-screen --show-pointer false --path /tmp/agents.png   # then view it
    noctalia msg panel-close
-   noctalia msg panel-open launcher /ag          # launcher provider
+   noctalia msg panel-toggle marcf/agents:panel worktrees   # worktrees view
+   noctalia msg panel-open launcher /ag          # launcher providers (/wt too)
    agentd report --agent claude --id demo-1 --status end
    ```
 

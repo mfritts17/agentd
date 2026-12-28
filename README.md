@@ -2,8 +2,9 @@
 
 See what your coding agents are doing without leaving your desktop. agentd puts
 your agent sessions in the [Noctalia](https://noctalia.dev) bar on
-[niri](https://github.com/YaLTeR/niri), and takes you to an agent's window, tmux
-pane or kitty tab in one click. Inspired by herdr, but for agents running in
+[niri](https://github.com/YaLTeR/niri), takes you to an agent's window, tmux
+pane or kitty/wezterm tab in one click, and lets you move between the git
+worktrees your agents run in. Inspired by herdr, but for agents running in
 ordinary terminals: no multiplexer to adopt.
 
 Works with [Claude Code](https://claude.com/claude-code) out of the box, has
@@ -14,14 +15,25 @@ anything else.
   that want your attention. Click a dot to jump to that agent; hover for a
   summary.
 - **Panel:** sessions grouped as *Needs you*, *Done*, *Working* and *Idle*. Each
-  card shows what the agent is doing right now (`Bash: cargo test`), your last
-  prompt, how long it has been working, its model and context size. Click a
-  card to jump to it, **Interrupt** it (sends Esc; tmux and kitty) or **End** it.
+  card shows what the agent is doing right now (`Bash: cargo test`, or
+  `Permission: Bash: rm -rf target` when it asks), your last prompt, how long
+  it has been working, its model, context size and git branch, and how long it
+  has worked and waited on you in total. Click a card to jump to it, **Allow** a
+  permission prompt, **Interrupt** it (sends Esc), type a **reply** into it, or
+  **End** it. Allow, Interrupt and reply need tmux, kitty or wezterm.
+- **Worktrees:** the panel's *Worktrees* view lists every worktree of the
+  repositories your agents run in, grouped by repository, with the branch and
+  the agents in each. Click one to jump to its agent, or to open a terminal
+  there when none runs in it. Type a branch name to add a worktree (beside the
+  main checkout, as `<repo>-<branch>`); **Remove** runs `git worktree remove`,
+  which refuses uncommitted changes, and agentd refuses while an agent runs in
+  it. The branch is kept.
 - **Launcher:** type `/ag` in the Noctalia launcher to search sessions by
-  project, activity or prompt; Enter jumps to one.
+  project, activity or prompt, or `/wt` to search worktrees by repository,
+  branch or path; Enter jumps to one.
 - **Notifications** when an agent asks for permission or finishes, unless
   you're already looking at it. **Show** (or clicking the notification) jumps
-  to the agent.
+  to the agent; **Allow** answers the permission prompt.
 - **Urgent windows:** when an agent needs you, agentd rings its terminal's
   bell, so niri marks the window urgent and Noctalia's workspace indicator
   lights up the workspace it's on.
@@ -35,7 +47,7 @@ Claude Code / Gemini hooks ─▶ agentd hook ─────┐
 Codex notify ───────────────▶ agentd codex-notify ─▶ $XDG_RUNTIME_DIR/agentd/sessions/<id>.json
 anything else ──────────────▶ agentd report ───┘                  │
                                                                   ▼
-Noctalia plugin ◀── one JSON line per change ── agentd watch ◀── niri IPC, tmux, transcripts
+Noctalia plugin ◀── one JSON line per change ── agentd watch ◀── niri events, tmux, transcripts, .git
        │
        └── click ──▶ agentd focus <id> ──▶ tmux select-pane / kitty focus-window ──▶ niri FocusWindow
 ```
@@ -49,17 +61,21 @@ are used only when a session runs inside them):
 - **`agentd watch`** prunes sessions whose process has exited and maps each one
   to its niri window: through the agent's parent processes up to the terminal
   that owns a window, or for tmux through the terminal of the attached client.
-  It reads the context size and model from Claude Code transcripts, and prints
-  a snapshot whenever something changes, with a heartbeat every 5 seconds.
-- **`agentd focus <id>`** selects the session's tmux pane or kitty tab, then
-  focuses its window over niri's IPC socket.
+  It reads the context size and model from Claude Code transcripts, the branch
+  and worktrees from the repository's `.git` files, and prints a snapshot
+  whenever something changes, with a heartbeat every 5 seconds. It follows
+  niri's event stream, so focus changes show at once, and re-reads session
+  files only when one changed; it starts no processes while it runs, except
+  tmux lookups for tmux sessions (cached).
+- **`agentd focus <id>`** selects the session's tmux pane or kitty/wezterm tab,
+  then focuses its window over niri's IPC socket.
 
 | Status | Claude Code | Gemini CLI | Codex |
 | --- | --- | --- | --- |
 | `working` | `UserPromptSubmit`, `PreToolUse`, `PostToolUse` | `BeforeAgent`, `BeforeTool`, `AfterTool` | not reported |
 | `blocked` (needs you) | `PermissionRequest`, permission/elicitation `Notification` | `ToolPermission` `Notification` | not reported |
 | `done` | `Stop` | `AfterAgent` | `agent-turn-complete` |
-| `idle` | `SessionStart`, or `done` and you focused its window | same | same |
+| `idle` | `SessionStart`, `done` and you focused its window, or you pressed Esc (read from the transcript) | `SessionStart`, or `done` and you focused its window | same |
 | removed | `SessionEnd`, or the process is gone | same | process gone |
 
 ## Install
@@ -132,15 +148,18 @@ agentd report --agent aider --id "$SESSION" --status end
 contains `--agent`); agentd uses it to find the window and to drop the session
 when the process exits. Also takes `--cwd` and `--prompt`.
 
-### tmux and kitty
+### tmux, kitty and wezterm
 
 Sessions inside **tmux** need no setup: agentd reads `TMUX`/`TMUX_PANE` from the
 agent's environment, and focusing selects the pane, switches a client to it
 (preferring one already on that session) and focuses that client's terminal.
 
-Sessions in **kitty** get exact tab focus and Interrupt when kitty's remote
-control is on (`allow_remote_control socket-only` and `listen_on
-unix:@kitty-{kitty_pid}` in `kitty.conf`).
+Sessions in **kitty** get exact tab focus, Allow, Interrupt and replies when
+kitty's remote control is on (`allow_remote_control socket-only` and
+`listen_on unix:@kitty-{kitty_pid}` in `kitty.conf`).
+
+Sessions in **wezterm** need no setup: agentd reads `WEZTERM_PANE` and
+`WEZTERM_UNIX_SOCKET` and drives the pane with `wezterm cli`.
 
 ## Usage
 
@@ -148,8 +167,11 @@ unix:@kitty-{kitty_pid}` in `kitty.conf`).
 agentd list                # status, agent, project, niri window id, current activity
 agentd list --json         # the same snapshot the plugin receives
 agentd focus <id>          # a unique prefix of the session id is enough
-agentd interrupt <id>      # Esc to the agent (tmux/kitty sessions)
+agentd interrupt <id>      # Esc to the agent (tmux/kitty/wezterm sessions)
+agentd send <id> [text]    # type text and press Enter; no text accepts a permission prompt
 agentd stop <id>           # end the session (SIGTERM)
+agentd worktree add <dir> <branch>   # new worktree beside the repo as <repo>-<branch>; prints its path
+agentd worktree remove <path>        # git worktree remove, refused while an agent runs in it
 ```
 
 ### Keybinding: jump to the agent that needs you
@@ -159,9 +181,15 @@ agentd stop <id>           # end the session (SIGTERM)
 Mod+A { spawn "noctalia" "msg" "plugin" "marcf/agents:service" "all" "focus-attention"; }
 ```
 
-This focuses the most urgent session: one that needs you first, then one that
-finished. The service also takes `focus`, `interrupt` and `stop` with a session
-id.
+This focuses the session that has waited longest: one that needs you first,
+then one that finished. Pressing it again while on one moves to the next. The
+service also takes `focus`, `interrupt` and `stop` with a session id.
+
+To open the panel straight on the worktree view:
+
+```kdl
+Mod+Shift+W { spawn "noctalia" "msg" "panel-toggle" "marcf/agents:panel" "worktrees"; }
+```
 
 ### Plugin settings
 
@@ -175,13 +203,26 @@ id.
 ## Layout
 
 ```
-src/main.rs          the agentd binary
+src/                 the agentd binary
+  main.rs            command dispatch and usage
+  adapters.rs        hook, codex-notify and report: agent events into session files
+  session.rs         the session file: fields, load/save, lock, statuses
+  watch.rs           collect() and snapshots, `agentd watch`
+  commands.rs        list, focus, interrupt, send, stop
+  niri.rs            niri IPC and its event stream
+  mux.rs             tmux, kitty and wezterm
+  transcript.rs      Claude Code transcripts: context size, model, interrupts
+  git.rs             worktrees from .git files, `agentd worktree`
+  install.rs         install-hooks / uninstall-hooks
+  procfs.rs          /proc helpers, running external tools
+tests/cli.rs         end-to-end tests of the binary (`cargo test`)
 agents/              the Noctalia plugin (marcf/agents); the folder name must match the id
-  plugin.toml        manifest: service, bar widget, panel, launcher provider
+  plugin.toml        manifest: service, bar widget, panel, launcher providers
   service.luau       owns the `agentd watch` stream, publishes plugin state, notifies
   bar.luau           bar widget
-  panel.luau         session panel
+  panel.luau         panel: sessions and worktrees views
   launcher.luau      `/ag` launcher provider
+  worktrees.luau     `/wt` launcher provider
   shared.luau        status vocabulary, formatting, agentd actions
 flake.nix            package + NixOS module
 ```
@@ -193,8 +234,15 @@ flake.nix            package + NixOS module
 - **Gemini CLI and Codex adapters follow those tools' documented hook and
   notify formats** but haven't been run against them yet. Reports welcome.
 - **Context size is read from Claude Code transcripts** only.
-- **Interrupt needs tmux or kitty.** A plain terminal gives no way to type into
-  the agent; End works everywhere.
+- **Allow, Interrupt and replies need tmux, kitty or wezterm.** A plain
+  terminal gives no way to type into the agent; End works everywhere. Allow
+  presses Enter, which picks the prompt's default answer (Yes). The kitty and
+  wezterm paths follow their documented CLIs but haven't been run against them
+  yet.
+- **Esc is noticed from Claude Code transcripts** only; Gemini and Codex
+  sessions stay *working* after an interrupt until their next event.
+- **The worktree view lists repositories agents ran in** since `agentd watch`
+  started (Noctalia's last start or plugin reload).
 - **One window per terminal process.** Several windows served by one terminal
   process (`alacritty msg create-window`, one kitty instance with several OS
   windows) can't be told apart.

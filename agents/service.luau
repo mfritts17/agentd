@@ -25,14 +25,27 @@ local function publishError(message)
   })
 end
 
--- Notification button or body click: jump to the agent (context is its id).
-function onNotifyAction(_action, context)
-  shared.focus(context)
+local function errorToast(message)
+  noctalia.notifyError("Agents", message)
+end
+
+-- Notification button or body click (context is the session id): Allow
+-- answers the permission prompt, anything else jumps to the agent.
+function onNotifyAction(action, context)
+  if action == "allow" then
+    shared.allow(context, errorToast)
+  else
+    shared.focus(context)
+  end
 end
 
 local function notifyAbout(title, s)
+  local actions = { { id = "focus", label = "Show" } }
+  if shared.canAllow(s) then
+    table.insert(actions, 1, { id = "allow", label = "Allow" })
+  end
   noctalia.notify(title .. ": " .. shared.name(s), s.detail or "", {
-    actions = { { id = "focus", label = "Show" } },
+    actions = actions,
     onAction = "onNotifyAction",
     context = s.id,
   })
@@ -67,10 +80,6 @@ local function onLine(line)
   noctalia.state.set("agents.state", snapshot)
 end
 
-local function shellQuote(s)
-  return "'" .. s:gsub("'", "'\\''") .. "'"
-end
-
 local function start()
   startedMs = noctalia.nowMs()
   local cmd = shared.command()
@@ -80,26 +89,44 @@ local function start()
   end
   local bell = noctalia.getConfig("urgent_bell") ~= false and " --bell" or ""
   -- exec so the shell does not linger between noctalia and agentd
-  if not noctalia.runStream("exec " .. shellQuote(cmd) .. " watch 400" .. bell, onLine) then
+  if not noctalia.runStream("exec " .. shared.shellQuote(cmd) .. " watch 400" .. bell, onLine) then
     publishError("could not start agentd")
   end
 end
 
-local function errorToast(message)
-  noctalia.notifyError("Agents", message)
+-- Sessions that want you, longest waiting first: needs you, then done.
+local function attention(sessions)
+  local list = {}
+  for _, s in ipairs(sessions) do
+    if s.status == "blocked" or s.status == "done" then
+      table.insert(list, s)
+    end
+  end
+  table.sort(list, function(a, b)
+    if a.status ~= b.status then
+      return a.status == "blocked"
+    end
+    return (tonumber(a.since) or 0) < (tonumber(b.since) or 0)
+  end)
+  return list
 end
 
 -- `noctalia msg plugin marcf/agents:service all <event> [id]`
---   focus-attention            jump to the most urgent session (needs you, then done)
+--   focus-attention            jump to the session waiting longest (needs you, then
+--                              done); again while on one jumps to the next
 --   focus|interrupt|stop <id>
 function onIpc(event, payload)
   if event == "focus-attention" then
     local snap = noctalia.state.get("agents.state")
-    for _, s in ipairs((snap and snap.sessions) or {}) do
-      if s.status == "blocked" or s.status == "done" then
-        shared.run("focus", s.id, errorToast)
-        return
+    local list = attention((snap and snap.sessions) or {})
+    for i, s in ipairs(list) do
+      if s.focused then
+        list[1] = list[i % #list + 1]
+        break
       end
+    end
+    if list[1] ~= nil then
+      shared.run("focus", list[1].id, errorToast)
     end
   elseif (event == "focus" or event == "interrupt" or event == "stop") and payload ~= nil then
     shared.run(event, payload, errorToast)

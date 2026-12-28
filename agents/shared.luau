@@ -26,17 +26,19 @@ function M.command()
   return noctalia.expandPath(cmd)
 end
 
+function M.shellQuote(s)
+  return "'" .. s:gsub("'", "'\\''") .. "'"
+end
+
 local function validId(id)
   return type(id) == "string" and id:match("^[%w_%-]+$") ~= nil
 end
 
--- Run `agentd <action> <id>`. Without onError it is fire-and-forget (detached),
--- so it survives the panel closing right after the click.
-function M.run(action, id, onError)
-  if not validId(id) then
-    return
-  end
-  local argv = { M.command(), action, id }
+-- Run `agentd <args...>`. Without onError it is fire-and-forget (detached), so
+-- it survives the panel closing right after the click; onDone gets stdout.
+local function call(args, onError, onDone)
+  local argv = { M.command() }
+  table.move(args, 1, #args, 2, argv)
   if onError == nil then
     noctalia.runAsync(argv)
     return
@@ -45,13 +47,59 @@ function M.run(action, id, onError)
     if result == nil or result.exitCode ~= 0 then
       local why = result and noctalia.string.trim(result.stderr or "") or ""
       why = why:gsub("^agentd: ", "")
-      onError(why ~= "" and why or ("agentd " .. action .. " failed"))
+      onError(why ~= "" and why or ("agentd " .. args[1] .. " failed"))
+    elseif onDone ~= nil then
+      onDone(noctalia.string.trim(result.stdout or ""))
     end
-  end, 5000)
+  end, 15000)
+end
+
+-- `agentd <action> <id> [text]`: focus, interrupt, send or stop a session.
+function M.run(action, id, onError, text)
+  if validId(id) then
+    call({ action, id, text }, onError)
+  end
+end
+
+-- `agentd worktree add <dir> <branch>` (onDone gets the new path) or
+-- `agentd worktree remove <path>`.
+function M.worktree(args, onError, onDone)
+  call({ "worktree", table.unpack(args) }, onError, onDone)
 end
 
 function M.focus(id)
   M.run("focus", id)
+end
+
+-- Claude's permission prompt defaults to Yes, so Enter alone accepts it; only
+-- a session agentd can type into can be answered.
+function M.canAllow(s)
+  return s.status == "blocked" and s.agent == "claude" and type(s.mux) == "table"
+end
+
+function M.allow(id, onError)
+  M.run("send", id, onError)
+end
+
+-- Jump to a worktree: its most urgent agent (sessions come in that order), or
+-- a new terminal there when no agent runs in it.
+function M.openWorktree(path, sessions)
+  for _, s in ipairs(sessions or {}) do
+    if s.worktree == path then
+      M.focus(s.id)
+      return
+    end
+  end
+  noctalia.runInTerminal("cd " .. M.shellQuote(path) .. ' && exec "${SHELL:-sh}"')
+end
+
+-- "/home/me/src/app" -> "~/src/app"
+function M.tilde(path)
+  local home = noctalia.getenv("HOME")
+  if home ~= nil and home ~= "" and path:sub(1, #home) == home then
+    return "~" .. path:sub(#home + 1)
+  end
+  return path
 end
 
 function M.info(status)
@@ -88,10 +136,19 @@ end
 -- "working 3m" while working, else time since the last change.
 function M.when(s, now)
   now = now or os.time()
-  if s.status == "working" and (tonumber(s.working_since) or 0) > 0 then
-    return "working " .. M.duration(now - s.working_since)
+  if s.status == "working" and (tonumber(s.since) or 0) > 0 then
+    return "working " .. M.duration(now - s.since)
   end
   return M.ago(s.updated, now)
+end
+
+-- Seconds spent in `status` ("working" or "blocked"), the current stretch included.
+local function spent(s, status, total, now)
+  total = tonumber(total) or 0
+  if s.status == status and (tonumber(s.since) or 0) > 0 then
+    total += now - s.since
+  end
+  return total
 end
 
 function M.tokens(n)
@@ -117,8 +174,9 @@ function M.model(m)
 end
 
 -- One line of facts for a card or tooltip: agent (when not Claude), model,
--- context size, where it runs.
-function M.facts(s)
+-- context size, branch, where it runs, time worked and spent waiting on you.
+function M.facts(s, now)
+  now = now or os.time()
   local parts = {}
   if s.agent ~= nil and s.agent ~= "" and s.agent ~= "claude" then
     table.insert(parts, s.agent)
@@ -130,8 +188,18 @@ function M.facts(s)
   if (tonumber(s.context_tokens) or 0) > 0 then
     table.insert(parts, M.tokens(s.context_tokens) .. " ctx")
   end
+  if s.branch ~= nil and s.branch ~= "" then
+    table.insert(parts, s.branch)
+  end
   if type(s.mux) == "table" and s.mux.kind then
     table.insert(parts, s.mux.kind)
+  end
+  local worked, waited = spent(s, "working", s.worked, now), spent(s, "blocked", s.waited, now)
+  if worked >= 60 then
+    table.insert(parts, "worked " .. M.duration(worked))
+  end
+  if waited >= 60 then
+    table.insert(parts, "waited " .. M.duration(waited))
   end
   return table.concat(parts, " · ")
 end
