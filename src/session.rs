@@ -37,6 +37,12 @@ pub struct Session {
     pub waited: u64,
     #[serde(default)]
     pub transcript: String,
+    /// the hook waiting for a Noctalia answer to a permission prompt (0: none)
+    #[serde(default)]
+    pub asking_pid: u32,
+    /// what the permission prompt asks to run, in full
+    #[serde(default)]
+    pub request: String,
     // ── derived by snapshots; cleared before saving ──
     #[serde(default)]
     pub model: String,

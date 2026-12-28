@@ -1,18 +1,18 @@
 --!nonstrict
--- Panel with two views. Agents: sessions grouped by status (Needs you / Done /
--- Working / Idle); click a card to jump to the agent. Hover actions: Allow (a
--- permission prompt), Interrupt, End (click twice to confirm), and a reply box
--- for agents waiting on you. Worktrees: every worktree of the repositories
--- agents run in, with the agents in each; click one to jump there.
+-- Panel: every session, most urgent first; the ones in a repository's linked
+-- worktrees show as a tree, repository > branch > agents. Up / Down (or k / j)
+-- select a card and Enter jumps to its agent, as does clicking it. Actions:
+-- Allow / Deny (a permission prompt waiting on Noctalia), Interrupt, End (click
+-- twice to confirm), and a reply box for agents waiting on you.
 
 local shared = require("./shared.luau")
 
 local snapshot = noctalia.state.get("agents.state")
-local view = "agents"
+local selected = nil -- session id the keyboard is on
+local order = {} -- session ids as shown, top to bottom
 local confirmStop = nil -- session id armed for "End"
-local confirmRemove = nil -- worktree path armed for "Remove"
 local replies = {} -- session id -> reply draft
-local branches = {} -- repo root -> new worktree branch draft
+local typing = nil -- session id whose reply Enter sends
 local errorText = nil
 
 local render
@@ -29,15 +29,23 @@ end
 
 local function actions(s)
   local buttons = {}
-  if shared.canAllow(s) then
+  if shared.asking(s) then
+    table.insert(buttons, ui.button({
+      text = "Deny",
+      glyph = "x",
+      variant = "ghost",
+      controlSize = "sm",
+      onClick = function()
+        shared.decide(s.id, "deny", showError)
+      end,
+    }))
     table.insert(buttons, ui.button({
       text = "Allow",
       glyph = "check",
       variant = "default",
       controlSize = "sm",
-      tooltip = "Answer the permission prompt with Yes",
       onClick = function()
-        shared.allow(s.id, showError)
+        shared.decide(s.id, "allow", showError)
       end,
     }))
   end
@@ -73,6 +81,16 @@ local function actions(s)
   return ui.row({ gap = 4, justify = "end" }, buttons)
 end
 
+local function sendReply(id)
+  local text = noctalia.string.trim(replies[id] or "")
+  typing = nil
+  if text ~= "" then
+    replies[id] = nil
+    shared.run("send", id, showError, text)
+    render()
+  end
+end
+
 local function replyBox(s)
   return ui.input({
     key = "reply-" .. s.id,
@@ -81,23 +99,24 @@ local function replyBox(s)
     controlSize = "sm",
     onChange = function(text)
       replies[s.id] = text
+      typing = text ~= "" and s.id or nil
     end,
     onSubmit = function(text)
-      if noctalia.string.trim(text) ~= "" then
-        replies[s.id] = nil
-        shared.run("send", s.id, showError, text)
-        render()
-      end
+      replies[s.id] = text
+      sendReply(s.id)
     end,
   })
 end
 
 local function card(s, now)
   local info = shared.info(s.status)
+  local isSelected = selected == s.id
+  table.insert(order, s.id)
   local lines = {
     ui.row({ gap = 8, align = "center" }, {
       ui.box({ width = 9, height = 9, radius = 5, fill = info.color }),
       ui.label({ text = shared.name(s), fontWeight = "semibold", flexGrow = 1, maxLines = 1 }),
+      s.status ~= "working" and ui.label({ text = info.label, color = info.color, fontSize = 11 }) or ui.spacer({}),
       ui.label({ text = shared.when(s, now), color = "on_surface_variant", fontSize = 11 }),
     }),
   }
@@ -120,8 +139,8 @@ local function card(s, now)
     padding = 10,
     radius = 10,
     fill = s.status == "blocked" and "error/0.12" or "surface_container",
-    border = s.focused and "primary/0.6" or nil,
-    borderWidth = s.focused and 1 or nil,
+    border = isSelected and "primary" or s.focused and "primary/0.6" or nil,
+    borderWidth = isSelected and 2 or s.focused and 1 or nil,
     onClick = function()
       focus(s.id)
     end,
@@ -129,139 +148,73 @@ local function card(s, now)
   }, lines)
 end
 
-local function agentsView(body, sessions, now)
+-- Children of a tree node, indented behind a guide line.
+local function branch(key, children)
+  return ui.row({ key = key, gap = 12, paddingH = 6, align = "stretch" }, {
+    ui.box({ width = 2, fill = "outline/0.5" }),
+    ui.column({ gap = 8, flexGrow = 1 }, children),
+  })
+end
+
+local function heading(key, glyph, text, path)
+  return ui.row({ key = key, gap = 6, align = "center" }, {
+    ui.glyph({ name = glyph, size = 14, color = "primary" }),
+    ui.label({ text = text, fontWeight = "bold", fontSize = 13, maxLines = 1 }),
+    ui.label({ text = shared.tilde(path), color = "on_surface_variant", fontSize = 11, flexGrow = 1, maxLines = 1 }),
+  })
+end
+
+-- Repository > branch > cards, for the worktrees that have sessions.
+local function tree(repo, byWorktree, now)
+  local worktrees = {}
+  for i, wt in ipairs(repo.worktrees) do
+    if byWorktree[wt.path] ~= nil then
+      local cards = {}
+      for _, s in ipairs(byWorktree[wt.path]) do
+        table.insert(cards, card(s, now))
+      end
+      table.insert(worktrees, heading("wt-" .. wt.path, i == 1 and "home" or "git-branch", wt.branch, wt.path))
+      table.insert(worktrees, branch("in-" .. wt.path, cards))
+    end
+  end
+  return ui.column({ key = "repo-" .. repo.root, gap = 8 }, {
+    heading("name-" .. repo.root, "folder", repo.name, repo.root),
+    branch("trees-" .. repo.root, worktrees),
+  })
+end
+
+local function sessionsView(body, sessions, repos, now)
   if #sessions == 0 then
     table.insert(body, ui.label({ text = "No agents running", color = "on_surface_variant" }))
   end
-  for _, status in ipairs(shared.ORDER) do
-    local group = {}
-    for _, s in ipairs(sessions) do
-      if s.status == status then
-        table.insert(group, card(s, now))
-      end
-    end
-    if #group > 0 then
-      local info = shared.STATUS[status]
-      table.insert(body, ui.row({ gap = 6, align = "center", key = "h-" .. status }, {
-        ui.glyph({ name = info.glyph, size = 14, color = info.color }),
-        ui.label({ text = info.label .. "  " .. tostring(#group), color = info.color, fontWeight = "bold", fontSize = 12 }),
-      }))
-      for _, c in ipairs(group) do
-        table.insert(body, c)
-      end
-    end
-  end
-end
-
-local function worktreeRow(wt, main, sessions)
-  local dots = {}
+  local byWorktree = {}
   for _, s in ipairs(sessions) do
-    if s.worktree == wt.path then
-      table.insert(dots, ui.box({
-        key = s.id,
-        width = 9,
-        height = 9,
-        radius = 5,
-        fill = shared.info(s.status).color,
-        tooltip = shared.info(s.status).label .. (s.detail ~= "" and (" · " .. s.detail) or ""),
-      }))
-    end
+    local path = s.worktree or ""
+    byWorktree[path] = byWorktree[path] or {}
+    table.insert(byWorktree[path], s)
   end
-  local children = {
-    ui.glyph({ name = main and "home" or "git-branch", size = 14, color = "primary" }),
-    ui.label({ text = wt.branch, fontWeight = "semibold", maxLines = 1 }),
-    ui.label({ text = shared.tilde(wt.path), color = "on_surface_variant", fontSize = 11, flexGrow = 1, maxLines = 1 }),
-    ui.row({ gap = 3, align = "center" }, dots),
-  }
-  if not main then
-    local armed = confirmRemove == wt.path
-    table.insert(children, ui.button({
-      text = armed and "Click to remove" or "Remove",
-      glyph = "trash",
-      variant = armed and "destructive" or "ghost",
-      controlSize = "sm",
-      tooltip = "git worktree remove (refused with uncommitted changes or a running agent)",
-      onClick = function()
-        if confirmRemove == wt.path then
-          confirmRemove = nil
-          shared.worktree({ "remove", wt.path }, showError)
-        else
-          confirmRemove = wt.path
-        end
-        render()
-      end,
-    }))
-  end
-  return ui.row({
-    key = wt.path,
-    gap = 8,
-    align = "center",
-    padding = 8,
-    radius = 8,
-    fill = #dots > 0 and "surface_container" or nil,
-    tooltip = #dots > 0 and "Jump to its agent" or "Open a terminal here",
-    onClick = function()
-      shared.openWorktree(wt.path, sessions)
-      panel.close()
-    end,
-  }, children)
-end
-
-local function newWorktree(repo)
-  return ui.input({
-    key = "new-" .. repo.root,
-    value = branches[repo.root] or "",
-    placeholder = "New worktree: branch name, Enter to create",
-    controlSize = "sm",
-    onChange = function(text)
-      branches[repo.root] = text
-    end,
-    onSubmit = function(text)
-      local branch = noctalia.string.trim(text)
-      if branch == "" then
-        return
-      end
-      branches[repo.root] = nil
-      shared.worktree({ "add", repo.root, branch }, showError, function(path)
-        shared.openWorktree(path, {})
-      end)
-      render()
-    end,
-  })
-end
-
-local function worktreesView(body, repos, sessions)
-  if #repos == 0 then
-    table.insert(body, ui.label({
-      text = "No repositories yet: the worktrees of repositories your agents run in show up here.",
-      color = "on_surface_variant",
-    }))
-  end
+  local repoOf = {} -- worktree path -> its repository, when a linked worktree has sessions
   for _, repo in ipairs(repos) do
-    table.insert(body, ui.row({ gap = 6, align = "center", key = "repo-" .. repo.root }, {
-      ui.glyph({ name = "folder", size = 14, color = "primary" }),
-      ui.label({ text = repo.name, fontWeight = "bold", fontSize = 13 }),
-      ui.label({ text = tostring(#repo.worktrees), color = "on_surface_variant", fontSize = 11 }),
-    }))
+    local linked = false
     for i, wt in ipairs(repo.worktrees) do
-      table.insert(body, worktreeRow(wt, i == 1, sessions))
+      linked = linked or (i > 1 and byWorktree[wt.path] ~= nil)
     end
-    table.insert(body, newWorktree(repo))
+    if linked then
+      for _, wt in ipairs(repo.worktrees) do
+        repoOf[wt.path] = repo
+      end
+    end
   end
-end
-
-local function tab(name, label, glyph)
-  return ui.button({
-    text = label,
-    glyph = glyph,
-    variant = view == name and "default" or "ghost",
-    controlSize = "sm",
-    onClick = function()
-      view = name
-      errorText = nil
-      render()
-    end,
-  })
+  local shown = {}
+  for _, s in ipairs(sessions) do
+    local repo = repoOf[s.worktree or ""]
+    if repo == nil then
+      table.insert(body, card(s, now))
+    elseif not shown[repo.root] then
+      shown[repo.root] = true
+      table.insert(body, tree(repo, byWorktree, now))
+    end
+  end
 end
 
 render = function()
@@ -276,10 +229,9 @@ render = function()
   end
   if snap.available == false then
     table.insert(body, ui.label({ text = snap.error or "agentd unavailable", color = "error" }))
-  elseif view == "worktrees" then
-    worktreesView(body, snap.repos or {}, sessions)
   else
-    agentsView(body, sessions, now)
+    order = {}
+    sessionsView(body, sessions, snap.repos or {}, now)
   end
 
   local summary = string.format(
@@ -293,13 +245,11 @@ render = function()
     ui.row({ gap = 8, align = "center" }, {
       ui.glyph({ name = "robot", size = 18, color = "primary" }),
       ui.label({ text = "Agents", fontWeight = "bold", fontSize = 15 }),
-      tab("agents", "Sessions", "list"),
-      tab("worktrees", "Worktrees", "git-branch"),
       ui.spacer({ flexGrow = 1 }),
       ui.label({ text = summary, color = "on_surface_variant", fontSize = 11 }),
     }),
     ui.separator({}),
-    ui.scroll({ gap = 8, flexGrow = 1 }, body),
+    ui.scroll({ gap = 8, flexGrow = 1, revealKey = selected }, body),
   }))
 end
 
@@ -313,13 +263,35 @@ function update()
   render()
 end
 
--- context "worktrees" (`noctalia msg panel-toggle marcf/agents:panel worktrees`)
--- opens straight on the worktree view
-function onOpen(context)
+-- a focused reply box gets j and k itself, but not Up, Down or Return
+function onKey(chord, pressed)
+  if not pressed then
+    return
+  end
+  if chord == "Return" then
+    if typing ~= nil then
+      sendReply(typing)
+    elseif selected ~= nil then
+      focus(selected)
+    end
+    return
+  end
+  typing = nil
+  local at = table.find(order, selected)
+  if at == nil then
+    selected = order[1]
+  else
+    selected = order[math.clamp(at + ((chord == "Down" or chord == "j") and 1 or -1), 1, #order)]
+  end
+  render()
+end
+
+function onOpen()
   snapshot = noctalia.state.get("agents.state")
-  view = context == "worktrees" and "worktrees" or "agents"
   confirmStop = nil
-  confirmRemove = nil
+  local urgent = snapshot and snapshot.sessions and snapshot.sessions[1]
+  selected = urgent and urgent.id
+  typing = nil
   errorText = nil
   panel.setWantsSecondTicks(true)
   render()

@@ -1,6 +1,7 @@
 //! Snapshots: live sessions with their window, multiplexer, transcript and git
 //! info, and `agentd watch`, which streams one per change.
 
+use crate::approve;
 use crate::git::{branch, locate, repo, Repo};
 use crate::mux::{detect_mux, window_root, Mux};
 use crate::niri::{by_pid, follow, niri_windows, Followed};
@@ -106,6 +107,10 @@ pub fn collect(ctx: &mut Ctx, mark_seen: bool) -> Vec<Session> {
             if mark_seen && s.status == "done" && s.focused {
                 mark_idle(s, None);
             }
+            // a hook Claude cancelled (answered in the terminal) leaves its pid behind
+            if s.asking_pid != 0 && !(s.status == "blocked" && alive(s.asking_pid, 0)) {
+                s.asking_pid = 0;
+            }
             if !s.cwd.is_empty() {
                 let cwd = s.cwd.clone();
                 let place = cached(&mut ctx.places, cwd.clone(), GIT_TTL, || {
@@ -201,8 +206,14 @@ pub fn cmd_watch(interval_ms: u64, bell: bool) -> ExitCode {
     let mut last = String::new();
     let mut last_emit = Instant::now() - Duration::from_secs(3600);
     let mut previous: Option<HashMap<String, String>> = None;
+    let mut focused: Option<Vec<String>> = None;
     loop {
         let sessions = collect(&mut ctx, true);
+        let now_focused: Vec<String> = sessions.iter().filter(|s| s.focused).map(|s| s.id.clone()).collect();
+        if focused.as_ref() != Some(&now_focused) {
+            approve::publish(&now_focused.iter().map(String::as_str).collect::<Vec<_>>());
+            focused = Some(now_focused);
+        }
         if bell {
             if let Some(prev) = &previous {
                 for s in &sessions {
@@ -222,10 +233,16 @@ pub fn cmd_watch(interval_ms: u64, bell: bool) -> ExitCode {
             snap["now"] = json!(now());
             // a closed pipe (noctalia reloaded) ends us instead of orphaning
             if writeln!(out, "{snap}").and_then(|_| out.flush()).is_err() {
+                approve::unpublish();
                 return ExitCode::SUCCESS;
             }
             last = key;
             last_emit = Instant::now();
+        }
+        // a rebuild replaced our binary: exit so the plugin starts the new one
+        if fs::read_link("/proc/self/exe").is_ok_and(|p| p.to_string_lossy().ends_with(" (deleted)")) {
+            approve::unpublish();
+            return ExitCode::SUCCESS;
         }
         // niri events wake us early; without niri, poll
         if let Err(RecvTimeoutError::Disconnected) = woken.recv_timeout(interval) {

@@ -65,20 +65,21 @@ pub fn cmd_interrupt(id: &str) -> ExitCode {
     if mux_key(&m, ESC) { ExitCode::SUCCESS } else { fail("could not send Esc to the session".into()) }
 }
 
-/// Type `text` into the session and press Enter. With no text, Enter alone
-/// accepts a permission prompt's default answer (Yes).
+/// Type `text` into the session and press Enter.
 pub fn cmd_send(id: &str, text: &str) -> ExitCode {
+    if text.trim().is_empty() {
+        eprintln!("usage: agentd send <id> <text>");
+        return ExitCode::from(2);
+    }
     let m = match typed(id) {
         Ok(m) => m,
         Err(code) => return code,
     };
-    if !text.is_empty() {
-        if !mux_text(&m, text) {
-            return fail("could not type into the session".into());
-        }
-        // an Enter arriving with the text is read as part of a paste, not a submit
-        std::thread::sleep(Duration::from_millis(100));
+    if !mux_text(&m, text) {
+        return fail("could not type into the session".into());
     }
+    // an Enter arriving with the text is read as part of a paste, not a submit
+    std::thread::sleep(Duration::from_millis(100));
     if mux_key(&m, ENTER) { ExitCode::SUCCESS } else { fail("could not send Enter to the session".into()) }
 }
 

@@ -64,7 +64,9 @@ fn json_hooks(path: &Path, events: &[(&str, bool)], install: bool, command: &str
         let Some(arr) = list.as_array_mut() else { continue };
         arr.retain(|g| !is_ours(g));
         if install {
-            let mut group = json!({"hooks": [{"type": "command", "command": command, "timeout": 5}]});
+            // PermissionRequest may wait for an answer from Noctalia (approve.rs)
+            let timeout = if *event == "PermissionRequest" { 600 } else { 5 };
+            let mut group = json!({"hooks": [{"type": "command", "command": command, "timeout": timeout}]});
             if *matcher {
                 group["matcher"] = json!("*");
             }

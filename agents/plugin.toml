@@ -3,8 +3,9 @@
 # The `agentd` Rust binary (the repo root) does the work: agent hooks feed it
 # session state, and `agentd watch` streams a JSON snapshot on every change,
 # with each session mapped to its niri window. The service entry owns that
-# stream and publishes it as plugin state; the bar widget, the panel and the
-# launcher providers only render it and run `agentd <command>`.
+# stream and publishes it as plugin state; the bar widget, the panel, the
+# approve dialog and the launcher providers only render it and run
+# `agentd <command>`.
 #
 # The plugin directory must stay named after the id's last part ("agents"):
 # Noctalia looks plugins up by that name inside a path source.
@@ -62,9 +63,21 @@ id = "panel"
 entry = "panel.luau"
 width = 960
 height = 580
+keyboard_focus = "exclusive" # so the arrow keys work as soon as it opens
+capture_keys = ["Up", "Down", "k", "j", "Return"]
 placement = "attached"
 position = "auto"
 open_near_click = true
+
+# Approve dialog: a permission prompt an agent waits on while its window isn't
+# focused, answered with Allow / Deny (like a polkit agent). The service shows
+# it while one waits; with no anchors it sits centered on the focused output.
+[[layer]]
+id = "approve"
+entry = "approve.luau"
+layer = "overlay"
+keyboard = "on_demand"
+output = "focused"
 
 # Type `/ag` in the launcher to search sessions; Enter jumps to one.
 [[launcher_provider]]

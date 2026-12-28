@@ -49,14 +49,20 @@ pub fn base(s: &str) -> &str {
     s.rsplit('/').next().unwrap_or(s)
 }
 
+/// agentd itself, or the shell a hook runs it through (`sh -c "agentd hook --agent gemini"`).
+fn is_agentd(args: &[String]) -> bool {
+    match args.first().map(|a| base(a)) {
+        Some("agentd") => true,
+        Some(prog) if prog.ends_with("sh") => args.iter().skip(1).any(|a| a.starts_with("agentd ") || a.contains("/agentd ")),
+        _ => false,
+    }
+}
+
 /// Is `pid` the agent called `name`? Matches the process name, or the program
 /// or script it runs (node-based CLIs show up as `node .../bin/gemini`).
 fn is_agent(pid: u32, name: &str) -> bool {
     let args = proc_args(pid);
-    if args.iter().any(|a| a.contains("agentd")) {
-        return false; // the hook's own `sh -c "agentd hook --agent gemini"`
-    }
-    proc_comm(pid).contains(name) || args.iter().take(2).any(|a| base(a).contains(name))
+    !is_agentd(&args) && (proc_comm(pid).contains(name) || args.iter().take(2).any(|a| base(a).contains(name)))
 }
 
 /// Walk up from our parent to the agent process; fall back to the parent.

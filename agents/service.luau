@@ -3,17 +3,23 @@
 --
 -- Runs `agentd watch`, which prints one JSON snapshot per line on every change
 -- (plus a heartbeat every 5 s), and republishes it as "agents.state". If the
--- stream goes quiet (agentd missing, crashed, or noctalia lost the pipe) it is
--- restarted. Notifications carry a button that jumps to the agent.
+-- stream goes quiet (agentd missing, crashed, rebuilt - watch exits when its
+-- binary is replaced - or noctalia lost the pipe) it is restarted. Notifications carry a button that jumps to the agent; permission
+-- prompts waiting on an answer open the approve dialog instead.
 
 local shared = require("./shared.luau")
 
 local STALE_MS = 15000
+-- a key press this soon after a request appears was meant for the one before it
+local UNSEEN_MS = 500
 
 local lastLineMs = 0
 local startedMs = 0
 local previous = {} -- session id -> status, for transition notifications
 local primed = false
+local dialogShown = false
+local requestPid = nil -- asking_pid of the request in the approve dialog
+local requestMs = 0 -- when it appeared there
 
 local function publishError(message)
   noctalia.state.set("agents.state", {
@@ -29,23 +35,14 @@ local function errorToast(message)
   noctalia.notifyError("Agents", message)
 end
 
--- Notification button or body click (context is the session id): Allow
--- answers the permission prompt, anything else jumps to the agent.
-function onNotifyAction(action, context)
-  if action == "allow" then
-    shared.allow(context, errorToast)
-  else
-    shared.focus(context)
-  end
+-- Notification button or body click: jump to the agent (context is its id).
+function onNotifyAction(_action, context)
+  shared.focus(context)
 end
 
 local function notifyAbout(title, s)
-  local actions = { { id = "focus", label = "Show" } }
-  if shared.canAllow(s) then
-    table.insert(actions, 1, { id = "allow", label = "Allow" })
-  end
   noctalia.notify(title .. ": " .. shared.name(s), s.detail or "", {
-    actions = actions,
+    actions = { { id = "focus", label = "Show" } },
     onAction = "onNotifyAction",
     context = s.id,
   })
@@ -58,7 +55,7 @@ local function notifyTransitions(snapshot)
     current[s.id] = s.status
     local before = previous[s.id]
     if primed and notify and before ~= s.status and not s.focused then
-      if s.status == "blocked" then
+      if s.status == "blocked" and not shared.asking(s) then
         notifyAbout("Agent needs you", s)
       elseif s.status == "done" and before == "working" then
         notifyAbout("Agent finished", s)
@@ -78,6 +75,21 @@ local function onLine(line)
   snapshot.available = true
   notifyTransitions(snapshot)
   noctalia.state.set("agents.state", snapshot)
+  local request = shared.askingSessions(snapshot.sessions)[1]
+  local pid = request and request.asking_pid
+  if pid ~= requestPid then
+    requestPid = pid
+    requestMs = noctalia.nowMs()
+  end
+  local asking = request ~= nil
+  if asking ~= dialogShown then
+    dialogShown = asking
+    if asking then
+      noctalia.layer.show("approve")
+    else
+      noctalia.layer.hide("approve")
+    end
+  end
 end
 
 local function start()
@@ -111,7 +123,23 @@ local function attention(sessions)
   return list
 end
 
+-- Answer the request in the approve dialog, for the allow / deny keybinds. With
+-- no dialog open, run `otherwise`: what the key does the rest of the time.
+local function answer(decision, otherwise)
+  local snap = noctalia.state.get("agents.state")
+  local request = shared.askingSessions(snap and snap.sessions)[1]
+  if request == nil then
+    if otherwise ~= nil and otherwise ~= "" then
+      noctalia.runAsync(otherwise)
+    end
+  elseif noctalia.nowMs() - requestMs >= UNSEEN_MS then
+    shared.decide(request.id, decision, errorToast)
+  end
+end
+
 -- `noctalia msg plugin marcf/agents:service all <event> [id]`
+--   allow|deny [command]       answer the request in the approve dialog, or run
+--                              the command when none is open
 --   focus-attention            jump to the session waiting longest (needs you, then
 --                              done); again while on one jumps to the next
 --   focus|interrupt|stop <id>
@@ -128,6 +156,8 @@ function onIpc(event, payload)
     if list[1] ~= nil then
       shared.run("focus", list[1].id, errorToast)
     end
+  elseif event == "allow" or event == "deny" then
+    answer(event, payload)
   elseif (event == "focus" or event == "interrupt" or event == "stop") and payload ~= nil then
     shared.run(event, payload, errorToast)
   elseif event == "restart" then

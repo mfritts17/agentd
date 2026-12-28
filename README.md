@@ -18,22 +18,27 @@ anything else.
   card shows what the agent is doing right now (`Bash: cargo test`, or
   `Permission: Bash: rm -rf target` when it asks), your last prompt, how long
   it has been working, its model, context size and git branch, and how long it
-  has worked and waited on you in total. Click a card to jump to it, **Allow** a
-  permission prompt, **Interrupt** it (sends Esc), type a **reply** into it, or
-  **End** it. Allow, Interrupt and reply need tmux, kitty or wezterm.
-- **Worktrees:** the panel's *Worktrees* view lists every worktree of the
-  repositories your agents run in, grouped by repository, with the branch and
-  the agents in each. Click one to jump to its agent, or to open a terminal
-  there when none runs in it. Type a branch name to add a worktree (beside the
-  main checkout, as `<repo>-<branch>`); **Remove** runs `git worktree remove`,
-  which refuses uncommitted changes, and agentd refuses while an agent runs in
-  it. The branch is kept.
+  has worked and waited on you in total. Click a card to jump to it,
+  **Allow** / **Deny** a waiting permission prompt, **Interrupt** it (sends
+  Esc), type a **reply** into it, or **End** it. Interrupt and reply need tmux,
+  kitty or wezterm.
+- **Approve dialog:** when Claude Code asks for permission and you aren't
+  looking at its window, a dialog pops up over everything, like a polkit agent:
+  which agent, which tool, the full command, and **Allow** / **Deny**, which
+  answer the prompt directly (any terminal). **Go to agent** jumps to it
+  instead; focusing its window hands the prompt back to its terminal. Several
+  waiting prompts come one at a time, longest waiting first.
+- **Worktree tree:** when agents run in a repository's linked worktrees, the
+  panel groups them as a tree: repository, then branch, then the agents there.
+  Up / Down (or `k` / `j`) move between agents and Enter jumps to the selected
+  one. Worktrees without an agent aren't listed; `/wt` finds those, and
+  `agentd worktree add|remove` creates and removes them.
 - **Launcher:** type `/ag` in the Noctalia launcher to search sessions by
   project, activity or prompt, or `/wt` to search worktrees by repository,
   branch or path; Enter jumps to one.
 - **Notifications** when an agent asks for permission or finishes, unless
   you're already looking at it. **Show** (or clicking the notification) jumps
-  to the agent; **Allow** answers the permission prompt.
+  to the agent. Permission prompts get the approve dialog instead.
 - **Urgent windows:** when an agent needs you, agentd rings its terminal's
   bell, so niri marks the window urgent and Noctalia's workspace indicator
   lights up the workspace it's on.
@@ -69,6 +74,14 @@ are used only when a session runs inside them):
   tmux lookups for tmux sessions (cached).
 - **`agentd focus <id>`** selects the session's tmux pane or kitty/wezterm tab,
   then focuses its window over niri's IPC socket.
+
+How the approve dialog works: Claude Code's `PermissionRequest` hook runs
+before it shows its own prompt. When `agentd watch` is running (so Noctalia can
+show the dialog) and the agent's window isn't focused, `agentd hook` marks the
+session as asking and waits for `agentd decide <id> allow|deny`, then hands
+Claude the answer. It stops waiting when you focus the window, when the session
+moves on, or after 590 s, and Claude shows its terminal prompt as usual. With
+Noctalia not running, or the window focused, it doesn't wait at all.
 
 | Status | Claude Code | Gemini CLI | Codex |
 | --- | --- | --- | --- |
@@ -115,7 +128,9 @@ plugin also finds `~/.local/bin/agentd` on its own.
    agentd install-hooks --agent codex     # Codex: notify = [...] in ~/.codex/config.toml
    ```
 
-   Running Claude Code sessions pick the hooks up without a restart.
+   Running Claude Code sessions pick the hooks up without a restart. Run it
+   again after upgrading agentd: the `PermissionRequest` hook needs the 600 s
+   timeout the approve dialog waits under.
 
 2. **Noctalia plugin:** register this repo as a plugin source (Noctalia finds
    the plugin in `agents/`) and enable it:
@@ -168,7 +183,8 @@ agentd list                # status, agent, project, niri window id, current act
 agentd list --json         # the same snapshot the plugin receives
 agentd focus <id>          # a unique prefix of the session id is enough
 agentd interrupt <id>      # Esc to the agent (tmux/kitty/wezterm sessions)
-agentd send <id> [text]    # type text and press Enter; no text accepts a permission prompt
+agentd decide <id> allow|deny   # answer a permission prompt waiting on the approve dialog
+agentd send <id> <text>    # type text and press Enter (tmux/kitty/wezterm sessions)
 agentd stop <id>           # end the session (SIGTERM)
 agentd worktree add <dir> <branch>   # new worktree beside the repo as <repo>-<branch>; prints its path
 agentd worktree remove <path>        # git worktree remove, refused while an agent runs in it
@@ -185,11 +201,18 @@ This focuses the session that has waited longest: one that needs you first,
 then one that finished. Pressing it again while on one moves to the next. The
 service also takes `focus`, `interrupt` and `stop` with a session id.
 
-To open the panel straight on the worktree view:
+To answer the approve dialog from the keyboard:
 
 ```kdl
-Mod+Shift+W { spawn "noctalia" "msg" "panel-toggle" "marcf/agents:panel" "worktrees"; }
+Mod+Return repeat=false { spawn-sh "noctalia msg plugin marcf/agents:service all allow 'niri msg action spawn -- alacritty' || alacritty"; }
+Mod+Escape repeat=false allow-inhibiting=false { spawn-sh "noctalia msg plugin marcf/agents:service all deny 'niri msg action toggle-keyboard-shortcuts-inhibit' || niri msg action toggle-keyboard-shortcuts-inhibit"; }
 ```
+
+The optional command after `allow` / `deny` runs when no dialog is open, so the
+keys keep their usual job (here a terminal, and niri's shortcut-inhibit toggle);
+the part after `||` covers Noctalia not running. Keys are ignored in the first
+half second after a request appears, and `repeat=false` stops a held key, so
+neither can approve the next request unseen.
 
 ### Plugin settings
 
@@ -206,6 +229,7 @@ Mod+Shift+W { spawn "noctalia" "msg" "panel-toggle" "marcf/agents:panel" "worktr
 src/                 the agentd binary
   main.rs            command dispatch and usage
   adapters.rs        hook, codex-notify and report: agent events into session files
+  approve.rs         the approve dialog's wait in the hook, `agentd decide`
   session.rs         the session file: fields, load/save, lock, statuses
   watch.rs           collect() and snapshots, `agentd watch`
   commands.rs        list, focus, interrupt, send, stop
@@ -220,7 +244,8 @@ agents/              the Noctalia plugin (marcf/agents); the folder name must ma
   plugin.toml        manifest: service, bar widget, panel, launcher providers
   service.luau       owns the `agentd watch` stream, publishes plugin state, notifies
   bar.luau           bar widget
-  panel.luau         panel: sessions and worktrees views
+  panel.luau         panel: sessions, as a tree when in worktrees
+  approve.luau       approve dialog (a layer)
   launcher.luau      `/ag` launcher provider
   worktrees.luau     `/wt` launcher provider
   shared.luau        status vocabulary, formatting, agentd actions
@@ -234,11 +259,12 @@ flake.nix            package + NixOS module
 - **Gemini CLI and Codex adapters follow those tools' documented hook and
   notify formats** but haven't been run against them yet. Reports welcome.
 - **Context size is read from Claude Code transcripts** only.
-- **Allow, Interrupt and replies need tmux, kitty or wezterm.** A plain
-  terminal gives no way to type into the agent; End works everywhere. Allow
-  presses Enter, which picks the prompt's default answer (Yes). The kitty and
-  wezterm paths follow their documented CLIs but haven't been run against them
-  yet.
+- **The approve dialog is Claude Code only:** it's the one agent with a hook
+  that can answer a permission prompt.
+- **Interrupt and replies need tmux, kitty or wezterm.** A plain terminal gives
+  no way to type into the agent; End and the approve dialog work everywhere.
+  The kitty and wezterm paths follow their documented CLIs but haven't been run
+  against them yet.
 - **Esc is noticed from Claude Code transcripts** only; Gemini and Codex
   sessions stay *working* after an interrupt until their next event.
 - **The worktree view lists repositories agents ran in** since `agentd watch`

@@ -88,6 +88,39 @@ fn claude_hooks_drive_status_and_detail() {
 }
 
 #[test]
+fn permission_prompt_waits_for_an_answer_from_noctalia() {
+    let env = Env::new("approve");
+    let request = json!({"session_id": "p1", "hook_event_name": "PermissionRequest", "tool_name": "Bash", "tool_input": {"command": "rm -rf target\ncargo build"}});
+    // no watcher, so nothing could show a dialog: straight to the terminal prompt
+    let started = std::time::Instant::now();
+    assert_eq!(env.run(&["hook"], &request.to_string()), "");
+    assert!(started.elapsed().as_secs() < 2);
+
+    write(&env.path("agentd/watch.json"), &json!({"pid": std::process::id(), "pid_start": 0, "focused": []}).to_string());
+    let mut hook = Command::new(env!("CARGO_BIN_EXE_agentd"))
+        .arg("hook")
+        .env("XDG_RUNTIME_DIR", &env.dir)
+        .env("HOME", &env.dir)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    hook.stdin.take().unwrap().write_all(request.to_string().as_bytes()).unwrap();
+    let asked = (0..50).find_map(|_| {
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        let s = env.session("p1");
+        (s["asking_pid"].as_u64() > Some(0)).then_some(s)
+    });
+    assert_eq!(asked.expect("hook never started waiting")["request"], "rm -rf target\ncargo build");
+
+    env.run(&["decide", "p1", "deny"], "");
+    let out: Value = serde_json::from_slice(&hook.wait_with_output().unwrap().stdout).unwrap();
+    assert_eq!(out["hookSpecificOutput"]["decision"]["behavior"], "deny");
+    let s = env.session("p1");
+    assert_eq!((s["status"].as_str(), s["asking_pid"].as_u64()), (Some("working"), Some(0)));
+}
+
+#[test]
 fn interrupt_in_transcript_turns_session_idle() {
     let env = Env::new("interrupt");
     let transcript = env.path("t.jsonl");
@@ -106,6 +139,25 @@ fn interrupt_in_transcript_turns_session_idle() {
     // a new prompt lands before the transcript records it
     env.hook("claude", prompt);
     assert_eq!(env.session("i1")["status"], "working");
+}
+
+#[test]
+fn session_attaches_to_its_agent_even_when_its_args_mention_agentd() {
+    let env = Env::new("agent_pid");
+    let request = env.path("req.json");
+    write(&request, &json!({"session_id": "a1", "hook_event_name": "UserPromptSubmit", "prompt": "fix agentd"}).to_string());
+    let pid_file = env.path("agent.pid");
+    // a "claude" whose prompt mentions agentd runs its hook through a shell, as Claude Code does
+    let agent = format!(
+        "echo $$ > {pid}; exec -a claude bash -c 'sh -c \"{bin} hook < {req}; true\"; true' 'fix the agentd panel'",
+        pid = pid_file.display(),
+        bin = env!("CARGO_BIN_EXE_agentd"),
+        req = request.display(),
+    );
+    let status = Command::new("bash").args(["-c", &agent]).env("XDG_RUNTIME_DIR", &env.dir).env("HOME", &env.dir).status().unwrap();
+    assert!(status.success());
+    let stored: Value = serde_json::from_str(&fs::read_to_string(env.path("agentd/sessions/a1.json")).unwrap()).unwrap();
+    assert_eq!(stored["pid"].to_string(), fs::read_to_string(&pid_file).unwrap().trim());
 }
 
 #[test]

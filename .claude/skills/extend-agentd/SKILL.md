@@ -23,16 +23,17 @@ agentd watch [ms] [--bell] ── collect(): prune dead pids, detect_mux (tmux/k
         ▼ one JSON line per change (+5 s heartbeat)
 agents/service.luau ── noctalia.state.set("agents.state", snapshot), notifications
    ├─▶ agents/bar.luau        dots (click = focus), count, tooltip
-   ├─▶ agents/panel.luau      Sessions view (grouped cards, Allow / Interrupt / End,
-   │                          reply box) and Worktrees view (per repo, add / remove)
+   ├─▶ agents/panel.luau      session cards (Allow / Deny / Interrupt / End, reply box),
+   │                          as a repo > branch tree when in linked worktrees; arrow keys
+   ├─▶ agents/approve.luau    approve dialog (a [[layer]]), shown by the service while
+   │                          a session has asking_pid
    ├─▶ agents/launcher.luau   `/ag` search
    └─▶ agents/worktrees.luau  `/wt` search
-actions: shared.run(action, id[, text]) ──▶ `agentd focus|interrupt|send|stop <id>`
-         shared.worktree(args)          ──▶ `agentd worktree add|remove ...`
+actions: shared.run(action, id[, text]) ──▶ `agentd focus|interrupt|decide|send|stop <id>`
 ```
 
 Rust modules (`src/`): `main.rs` dispatch and `USAGE`; `adapters.rs` hook /
-codex-notify / report; `session.rs` the `Session` file, `lock()`, statuses;
+codex-notify / report; `approve.rs` the PermissionRequest wait and `decide`; `session.rs` the `Session` file, `lock()`, statuses;
 `watch.rs` `collect()`, `snapshot_json()`, `watch`; `commands.rs` list / focus
 / interrupt / send / stop; `niri.rs` IPC and event stream; `mux.rs`
 tmux / kitty / wezterm; `transcript.rs`; `git.rs` worktrees and
@@ -47,13 +48,14 @@ tmux / kitty / wezterm; `transcript.rs`; `git.rs` worktrees and
   session is the `Session` struct, each repo `{name, root, worktrees[{path,
   branch}]}` (main worktree first). Persisted fields: `id, agent, pid,
   pid_start, cwd, project, status, detail, prompt, started, updated, since,
-  worked, waited, transcript`. Derived each snapshot and cleared by `save()`:
+  worked, waited, transcript, asking_pid, request` (`asking_pid` is the hook
+  waiting on the approve dialog; `collect()` zeroes it once that pid is gone). Derived each snapshot and cleared by `save()`:
   `model, context_tokens, mux, window_id, focused, worktree, branch`
   (`saved_ms`, the file's mtime, is never serialized). Adding a field: `#[serde(default)]`
   (old state files must still parse); if it's derived, clear it in `save()`;
   read it in Luau defensively (`s.field ~= nil and s.field ~= ""`).
 - **Statuses** are exactly `blocked | done | working | idle` (`STATUSES` in
-  Rust, whose order is the priority; `shared.ORDER`/`shared.STATUS` in Luau). A
+  Rust, whose order is the priority; `shared.STATUS` in Luau). A
   new status goes in all of them plus `counts` in `snapshot_json()`. Change
   status only through `Session::set_status()` - it maintains `since` and adds
   the finished stretch to `worked` / `waited`.
@@ -63,6 +65,10 @@ tmux / kitty / wezterm; `transcript.rs`; `git.rs` worktrees and
 1. **Adapters must never fail or block.** `hook` and `codex-notify` always
    exit 0, print nothing, do no network, niri or tmux calls. The agent waits on
    them (Claude Code: on every tool call). Anything slow belongs in `watch`.
+   The one exception is `approve.rs`: PermissionRequest, where Claude is
+   blocked on the user anyway, waits for the dialog's answer and prints it -
+   only while `watch` runs (`watch.json` names its pid) and the window isn't
+   focused, polling files every 100 ms, released on focus.
 2. **Never trust ids from outside.** Session ids become file names: keep
    `valid_id()` (alphanumeric, `-`, `_`, ≤128 chars). In Luau, ids go to
    `runAsync` as argv tables via `shared.run()`, never into `sh -c` strings.
@@ -235,7 +241,6 @@ homes, and never `rm -rf` a variable you reassigned (like `HOME`).
    noctalia msg panel-toggle marcf/agents:panel; sleep 1
    niri msg action screenshot-screen --show-pointer false --path /tmp/agents.png   # then view it
    noctalia msg panel-close
-   noctalia msg panel-toggle marcf/agents:panel worktrees   # worktrees view
    noctalia msg panel-open launcher /ag          # launcher providers (/wt too)
    agentd report --agent claude --id demo-1 --status end
    ```

@@ -1,5 +1,6 @@
 //! Adapters: agent events in, session files out. They never fail or block.
 
+use crate::approve;
 use crate::session::{load_or_new, lock, now, save, session_path, set_cwd, str_of, truncate, STATUSES};
 use crate::{fail, flag};
 use serde_json::Value;
@@ -16,6 +17,16 @@ fn tool_summary(input: &Value) -> String {
         }
     }
     String::new()
+}
+
+/// The tool input's main field in full (a command can span lines), capped.
+fn tool_request(input: &Value) -> String {
+    let text = ["command", "file_path", "path", "pattern", "url", "query", "description", "prompt"]
+        .into_iter()
+        .map(|k| str_of(input, k))
+        .find(|s| !s.is_empty())
+        .map_or_else(|| input.to_string(), str::to_string);
+    text.chars().take(2000).collect()
 }
 
 /// "Bash: cargo test", or just the tool name when its input says nothing short.
@@ -50,7 +61,7 @@ pub fn cmd_hook(agent: &str) {
         }
         return;
     }
-    let _lock = lock();
+    let lock = lock();
     let Some((_, mut s)) = load_or_new(id, agent, None) else { return };
     set_cwd(&mut s, str_of(&v, "cwd"));
     let transcript = str_of(&v, "transcript_path");
@@ -78,6 +89,8 @@ pub fn cmd_hook(agent: &str) {
         "PermissionRequest" => {
             s.set_status("blocked");
             s.detail = format!("Permission: {}", tool_detail(&v));
+            s.request = tool_request(v.get("tool_input").unwrap_or(&Value::Null));
+            s.asking_pid = if approve::answerable(id) { std::process::id() } else { 0 };
         }
         "Notification" => {
             let kind = str_of(&v, "notification_type");
@@ -105,6 +118,13 @@ pub fn cmd_hook(agent: &str) {
     }
     s.updated = now();
     let _ = save(&s);
+    drop(lock);
+    // the one hook that waits: Claude is blocked on the user anyway
+    if s.asking_pid == std::process::id() {
+        if let Some(answer) = approve::await_answer(id) {
+            println!("{}", approve::decision_json(&answer));
+        }
+    }
 }
 
 /// `agentd codex-notify <json>`: Codex's `notify` program. Codex only reports

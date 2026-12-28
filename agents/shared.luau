@@ -3,8 +3,6 @@
 
 local M = {}
 
-M.ORDER = { "blocked", "done", "working", "idle" }
-
 M.STATUS = {
   blocked = { label = "Needs you", color = "error", glyph = "bell-ringing" },
   done = { label = "Done", color = "tertiary", glyph = "circle-check" },
@@ -12,15 +10,16 @@ M.STATUS = {
   idle = { label = "Idle", color = "on_surface_variant", glyph = "player-pause" },
 }
 
--- The agentd command: the plugin setting, falling back to a cargo-installed
--- ~/.local/bin/agentd before the nix build puts it on noctalia's PATH.
+-- The agentd command: the plugin setting, else ~/.local/bin/agentd (the one
+-- your shell, and so the agents' hooks, find first; often a symlink to a
+-- checkout's target/release/agentd), else agentd on noctalia's PATH.
 function M.command()
   local cmd = noctalia.getConfig("agentd_command")
   if type(cmd) ~= "string" or noctalia.string.trim(cmd) == "" then
     cmd = "agentd"
   end
   cmd = noctalia.string.trim(cmd)
-  if cmd == "agentd" and not noctalia.commandExists("agentd") and noctalia.fileExists("~/.local/bin/agentd") then
+  if cmd == "agentd" and noctalia.fileExists("~/.local/bin/agentd") then
     cmd = "~/.local/bin/agentd"
   end
   return noctalia.expandPath(cmd)
@@ -35,8 +34,8 @@ local function validId(id)
 end
 
 -- Run `agentd <args...>`. Without onError it is fire-and-forget (detached), so
--- it survives the panel closing right after the click; onDone gets stdout.
-local function call(args, onError, onDone)
+-- it survives the panel closing right after the click.
+local function call(args, onError)
   local argv = { M.command() }
   table.move(args, 1, #args, 2, argv)
   if onError == nil then
@@ -48,8 +47,6 @@ local function call(args, onError, onDone)
       local why = result and noctalia.string.trim(result.stderr or "") or ""
       why = why:gsub("^agentd: ", "")
       onError(why ~= "" and why or ("agentd " .. args[1] .. " failed"))
-    elseif onDone ~= nil then
-      onDone(noctalia.string.trim(result.stdout or ""))
     end
   end, 15000)
 end
@@ -61,24 +58,32 @@ function M.run(action, id, onError, text)
   end
 end
 
--- `agentd worktree add <dir> <branch>` (onDone gets the new path) or
--- `agentd worktree remove <path>`.
-function M.worktree(args, onError, onDone)
-  call({ "worktree", table.unpack(args) }, onError, onDone)
-end
-
 function M.focus(id)
   M.run("focus", id)
 end
 
--- Claude's permission prompt defaults to Yes, so Enter alone accepts it; only
--- a session agentd can type into can be answered.
-function M.canAllow(s)
-  return s.status == "blocked" and s.agent == "claude" and type(s.mux) == "table"
+-- A permission prompt whose hook is waiting for an answer from Noctalia.
+function M.asking(s)
+  return (tonumber(s.asking_pid) or 0) > 0
 end
 
-function M.allow(id, onError)
-  M.run("send", id, onError)
+-- Sessions waiting on a permission answer, longest waiting first.
+function M.askingSessions(sessions)
+  local list = {}
+  for _, s in ipairs(sessions or {}) do
+    if M.asking(s) then
+      table.insert(list, s)
+    end
+  end
+  table.sort(list, function(a, b)
+    return (tonumber(a.since) or 0) < (tonumber(b.since) or 0)
+  end)
+  return list
+end
+
+-- `agentd decide <id> allow|deny`
+function M.decide(id, answer, onError)
+  M.run("decide", id, onError, answer)
 end
 
 -- Jump to a worktree: its most urgent agent (sessions come in that order), or

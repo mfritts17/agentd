@@ -13,6 +13,7 @@
 //! > working > idle. A "done" session turns idle once its window is focused.
 
 mod adapters;
+mod approve;
 mod commands;
 mod git;
 mod install;
@@ -44,8 +45,8 @@ const USAGE: &str = "usage: agentd <command>
                                  --bell rings an unfocused agent's terminal when it needs you
   focus <id>                     focus the session's tmux pane / kitty or wezterm tab and niri window
   interrupt <id>                 send Esc to the session (tmux, kitty or wezterm)
-  send <id> [text]               type text into the session and press Enter; no text accepts a
-                                 permission prompt (tmux, kitty or wezterm)
+  decide <id> allow|deny         answer a permission prompt waiting on Noctalia
+  send <id> <text>               type text into the session and press Enter (tmux, kitty or wezterm)
   stop <id>                      end the session (SIGTERM)
   worktree add <dir> <branch>    add a worktree beside the repository as <repo>-<branch>; prints its path
   worktree remove <path>         remove a worktree no agent is running in
@@ -84,6 +85,7 @@ fn main() -> ExitCode {
         }
         Some("focus") => id_cmd(commands::cmd_focus),
         Some("interrupt") => id_cmd(commands::cmd_interrupt),
+        Some("decide") => id_cmd(|id| approve::cmd_decide(id, &std::env::args().nth(3).unwrap_or_default())),
         Some("send") => id_cmd(|id| commands::cmd_send(id, &std::env::args().skip(3).collect::<Vec<_>>().join(" "))),
         Some("stop") => id_cmd(commands::cmd_stop),
         Some("worktree") => git::cmd_worktree(rest),
