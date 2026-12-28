@@ -2,7 +2,6 @@
 
 use std::collections::HashMap;
 use std::fs;
-use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
 /// (ppid, starttime) from /proc/<pid>/stat; comm may contain spaces/parens.
@@ -70,19 +69,6 @@ fn is_agent(pid: u32, name: &str) -> bool {
 pub fn find_agent_pid(name: &str) -> u32 {
     let parent = std::os::unix::process::parent_id();
     ancestors(parent).into_iter().take(8).find(|p| is_agent(*p, name)).unwrap_or(parent)
-}
-
-/// The folder a terminal is in: the cwd of what its shell runs in the foreground
-/// (the shell itself at a prompt).
-pub fn terminal_cwd(terminal: u32) -> Option<PathBuf> {
-    let tasks = fs::read_dir(format!("/proc/{terminal}/task")).ok()?;
-    let children: String = tasks.flatten().filter_map(|t| fs::read_to_string(t.path().join("children")).ok()).collect();
-    children.split_whitespace().find_map(|child| {
-        let stat = fs::read_to_string(format!("/proc/{child}/stat")).ok()?;
-        // after "comm) ": tpgid (field 8 overall) is index 5, -1 without a tty
-        let foreground: u32 = stat[stat.rfind(')')? + 2..].split_whitespace().nth(5)?.parse().ok()?;
-        fs::read_link(format!("/proc/{foreground}/cwd")).or_else(|_| fs::read_link(format!("/proc/{child}/cwd"))).ok()
-    })
 }
 
 pub fn ancestors(pid: u32) -> Vec<u32> {

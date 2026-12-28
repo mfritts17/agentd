@@ -1,6 +1,6 @@
 ---
 name: extend-agentd
-description: How agentd and its Noctalia plugin fit together, and how to add features to them, test them, and reload them safely. Use before changing anything in this repo - src/ (the agentd binary), tests/, agents/ (the marcf/agents plugin), or flake.nix - and when asked to add a status, an agent adapter (codex, opencode, gemini, aider...), a panel/bar/launcher feature, a notification, a multiplexer (tmux, kitty, wezterm, zellij), worktree features, or a CLI command.
+description: How agentd and its Noctalia plugin fit together, and how to add features to them, test them, and reload them safely. Use before changing anything in this repo - src/ (the agentd binary), tests/, agents/ (the marcf/agents plugin), or flake.nix - and when asked to add a status, an agent adapter (codex, opencode, gemini, aider...), a panel/bar/launcher feature, a notification, a multiplexer (tmux, kitty, wezterm, zellij), or a CLI command.
 ---
 
 # Extending agentd
@@ -19,17 +19,15 @@ $XDG_RUNTIME_DIR/agentd/sessions/<id>.json
         │
 agentd watch [ms] [--bell] ── collect(): prune dead pids, detect_mux (tmux/kitty/wezterm
         │                     from the agent's environ), window via niri's event stream,
-        │                     transcript usage + interrupts, branch/worktree from .git
+        │                     transcript usage + interrupts, branch from .git
         ▼ one JSON line per change (+5 s heartbeat)
 agents/service.luau ── noctalia.state.set("agents.state", snapshot), notifications
    ├─▶ agents/bar.luau        dots (click = focus), count, tooltip
    ├─▶ agents/panel.luau      session cards (Allow / Deny / Interrupt / End, reply box),
-   │                          as a repo > branch tree when in linked worktrees; arrow keys
+   │                          most urgent first; arrow keys
    ├─▶ agents/approve.luau    approve dialog (a [[layer]]), shown by the service while
    │                          a session has asking_pid
-   ├─▶ agents/launcher.luau   `/ag` search
-   ├─▶ agents/worktrees.luau  `/wt` search
-   └─▶ agents/new.luau        `/worktree <branch>`: worktree + terminal + Claude
+   └─▶ agents/launcher.luau   `/ag` search
 actions: shared.run(action, id[, text]) ──▶ `agentd focus|interrupt|decide|send|stop <id>`
 ```
 
@@ -37,22 +35,20 @@ Rust modules (`src/`): `main.rs` dispatch and `USAGE`; `adapters.rs` hook /
 codex-notify / report; `approve.rs` the PermissionRequest wait and `decide`; `session.rs` the `Session` file, `lock()`, statuses;
 `watch.rs` `collect()`, `snapshot_json()`, `watch`; `commands.rs` list / focus
 / interrupt / send / stop; `niri.rs` IPC and event stream; `mux.rs`
-tmux / kitty / wezterm; `transcript.rs`; `git.rs` worktrees and
-`agentd worktree`; `install.rs`; `procfs.rs` /proc and `run()` / `output()`.
+tmux / kitty / wezterm; `transcript.rs`; `git.rs` the
+branch; `install.rs`; `procfs.rs` /proc and `run()` / `output()`.
 
 - **All process/compositor/multiplexer/git logic lives in Rust** (`src/`).
   The Luau side only renders the snapshot and runs `agentd <subcommand>`. Keep
   it that way: new data means a new field in the snapshot, not new shell calls
   in Luau.
 - **The snapshot is the contract.** `snapshot_json()` emits
-  `{sessions, repos, counts{blocked,done,working,idle}, total, now}`; each
-  session is the `Session` struct, each repo `{name, root, worktrees[{path,
-  branch}]}` (main worktree first). `watch` adds `here`, the `{worktree, branch, repo}` of
-  the last focused window (null outside git). Persisted fields: `id, agent, pid,
+  `{sessions, counts{blocked,done,working,idle}, total, now}`; each
+  session is the `Session` struct. Persisted fields: `id, agent, pid,
   pid_start, cwd, project, status, detail, prompt, started, updated, since,
   worked, waited, transcript, asking_pid, request` (`asking_pid` is the hook
   waiting on the approve dialog; `collect()` zeroes it once that pid is gone). Derived each snapshot and cleared by `save()`:
-  `model, context_tokens, mux, window_id, focused, worktree, branch`
+  `model, context_tokens, mux, window_id, focused, branch`
   (`saved_ms`, the file's mtime, is never serialized). Adding a field: `#[serde(default)]`
   (old state files must still parse); if it's derived, clear it in `save()`;
   read it in Luau defensively (`s.field ~= nil and s.field ~= ""`).
@@ -243,7 +239,7 @@ homes, and never `rm -rf` a variable you reassigned (like `HOME`).
    noctalia msg panel-toggle marcf/agents:panel; sleep 1
    niri msg action screenshot-screen --show-pointer false --path /tmp/agents.png   # then view it
    noctalia msg panel-close
-   noctalia msg panel-open launcher /ag          # launcher providers (/wt too)
+   noctalia msg panel-open launcher /ag          # launcher providers
    agentd report --agent claude --id demo-1 --status end
    ```
 

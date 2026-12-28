@@ -86,27 +86,6 @@ function M.decide(id, answer, onError)
   M.run("decide", id, onError, answer)
 end
 
--- Jump to a worktree: its most urgent agent (sessions come in that order), or
--- a new terminal there when no agent runs in it.
-function M.openWorktree(path, sessions)
-  for _, s in ipairs(sessions or {}) do
-    if s.worktree == path then
-      M.focus(s.id)
-      return
-    end
-  end
-  noctalia.runInTerminal("cd " .. M.shellQuote(path) .. ' && exec "${SHELL:-sh}"')
-end
-
--- "/home/me/src/app" -> "~/src/app"
-function M.tilde(path)
-  local home = noctalia.getenv("HOME")
-  if home ~= nil and home ~= "" and path:sub(1, #home) == home then
-    return "~" .. path:sub(#home + 1)
-  end
-  return path
-end
-
 function M.info(status)
   return M.STATUS[status] or M.STATUS.idle
 end

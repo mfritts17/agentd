@@ -3,9 +3,9 @@
 See what your coding agents are doing without leaving your desktop. agentd puts
 your agent sessions in the [Noctalia](https://noctalia.dev) bar on
 [niri](https://github.com/YaLTeR/niri), takes you to an agent's window, tmux
-pane or kitty/wezterm tab in one click, and lets you move between the git
-worktrees your agents run in. Inspired by herdr, but for agents running in
-ordinary terminals: no multiplexer to adopt.
+pane or kitty/wezterm tab in one click, and lets you answer their permission
+prompts. Inspired by herdr, but for agents running in ordinary terminals: no
+multiplexer to adopt.
 
 Works with [Claude Code](https://claude.com/claude-code) out of the box, has
 adapters for Gemini CLI and Codex, and a generic `agentd report` command for
@@ -14,33 +14,22 @@ anything else.
 - **Bar widget:** one dot per agent, colored by status, plus a count of agents
   that want your attention. Click a dot to jump to that agent; hover for a
   summary.
-- **Panel:** sessions grouped as *Needs you*, *Done*, *Working* and *Idle*. Each
-  card shows what the agent is doing right now (`Bash: cargo test`, or
+- **Panel:** every session, the ones that need you first. Each card shows what
+  the agent is doing right now (`Bash: cargo test`, or
   `Permission: Bash: rm -rf target` when it asks), your last prompt, how long
   it has been working, its model, context size and git branch, and how long it
-  has worked and waited on you in total. Click a card to jump to it,
-  **Allow** / **Deny** a waiting permission prompt, **Interrupt** it (sends
-  Esc), type a **reply** into it, or **End** it. Interrupt and reply need tmux,
-  kitty or wezterm.
+  has worked and waited on you in total. Click a card to jump to it, or use
+  Up / Down (or `k` / `j`) and Enter. **Allow** / **Deny** a waiting permission
+  prompt, **Interrupt** it (sends Esc), type a **reply** into it, or **End** it.
+  Interrupt and reply need tmux, kitty or wezterm.
 - **Approve dialog:** when Claude Code asks for permission and you aren't
   looking at its window, a dialog pops up over everything, like a polkit agent:
   which agent, which tool, the full command, and **Allow** / **Deny**, which
   answer the prompt directly (any terminal). **Go to agent** jumps to it
   instead; focusing its window hands the prompt back to its terminal. Several
   waiting prompts come one at a time, longest waiting first.
-- **Worktree tree:** when agents run in a repository's linked worktrees, the
-  panel groups them as a tree: repository, then branch, then the agents there.
-  Up / Down (or `k` / `j`) move between agents and Enter jumps to the selected
-  one. Worktrees without an agent aren't listed; `/wt` finds those, and
-  `agentd worktree add|remove` creates and removes them.
-- **New worktree + Claude:** type `/worktree fix-login` in the launcher and press Enter: a
-  terminal opens with Claude running in a new worktree of the repository your
-  focused window is in, branched from what is checked out there. A branch that
-  already has a worktree is opened instead. Repositories agents have run in are
-  listed below it.
 - **Launcher:** type `/ag` in the Noctalia launcher to search sessions by
-  project, activity or prompt, or `/wt` to search worktrees by repository,
-  branch or path; Enter jumps to one.
+  project, activity or prompt; Enter jumps to one.
 - **Notifications** when an agent asks for permission or finishes, unless
   you're already looking at it. **Show** (or clicking the notification) jumps
   to the agent. Permission prompts get the approve dialog instead.
@@ -72,7 +61,7 @@ are used only when a session runs inside them):
   to its niri window: through the agent's parent processes up to the terminal
   that owns a window, or for tmux through the terminal of the attached client.
   It reads the context size and model from Claude Code transcripts, the branch
-  and worktrees from the repository's `.git` files, and prints a snapshot
+  from the repository's `.git` files, and prints a snapshot
   whenever something changes, with a heartbeat every 5 seconds. It follows
   niri's event stream, so focus changes show at once, and re-reads session
   files only when one changed; it starts no processes while it runs, except
@@ -191,8 +180,6 @@ agentd interrupt <id>      # Esc to the agent (tmux/kitty/wezterm sessions)
 agentd decide <id> allow|deny   # answer a permission prompt waiting on the approve dialog
 agentd send <id> <text>    # type text and press Enter (tmux/kitty/wezterm sessions)
 agentd stop <id>           # end the session (SIGTERM)
-agentd worktree add <dir> <branch>   # new worktree beside the repo as <repo>-<branch>; prints its path
-agentd worktree remove <path>        # git worktree remove, refused while an agent runs in it
 ```
 
 ### Keybinding: jump to the agent that needs you
@@ -241,7 +228,7 @@ src/                 the agentd binary
   niri.rs            niri IPC and its event stream
   mux.rs             tmux, kitty and wezterm
   transcript.rs      Claude Code transcripts: context size, model, interrupts
-  git.rs             worktrees from .git files, `agentd worktree`
+  git.rs             the branch, from .git files
   install.rs         install-hooks / uninstall-hooks
   procfs.rs          /proc helpers, running external tools
 tests/cli.rs         end-to-end tests of the binary (`cargo test`)
@@ -249,11 +236,9 @@ agents/              the Noctalia plugin (marcf/agents); the folder name must ma
   plugin.toml        manifest: service, bar widget, panel, launcher providers
   service.luau       owns the `agentd watch` stream, publishes plugin state, notifies
   bar.luau           bar widget
-  panel.luau         panel: sessions, as a tree when in worktrees
+  panel.luau         panel: session cards
   approve.luau       approve dialog (a layer)
   launcher.luau      `/ag` launcher provider
-  worktrees.luau     `/wt` launcher provider
-  new.luau           `/worktree` launcher provider
   shared.luau        status vocabulary, formatting, agentd actions
 flake.nix            package + NixOS module
 ```
@@ -273,8 +258,6 @@ flake.nix            package + NixOS module
   against them yet.
 - **Esc is noticed from Claude Code transcripts** only; Gemini and Codex
   sessions stay *working* after an interrupt until their next event.
-- **The worktree view lists repositories agents ran in** since `agentd watch`
-  started (Noctalia's last start or plugin reload).
 - **One window per terminal process.** Several windows served by one terminal
   process (`alacritty msg create-window`, one kitty instance with several OS
   windows) can't be told apart.

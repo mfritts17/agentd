@@ -4,7 +4,7 @@ use crate::fail;
 use crate::mux::{mux_key, mux_select, mux_text, Mux};
 use crate::niri::{niri_focus, niri_windows};
 use crate::procfs::{alive, ancestors, run};
-use crate::watch::{collect, find_session, mark_idle, repos, snapshot_json, Ctx};
+use crate::watch::{collect, find_session, mark_idle, snapshot_json, Ctx};
 use std::process::ExitCode;
 use std::time::Duration;
 
@@ -12,10 +12,9 @@ const ESC: u8 = 0x1b;
 const ENTER: u8 = 0x0d;
 
 pub fn cmd_list(as_json: bool) {
-    let mut ctx = Ctx::default();
-    let sessions = collect(&mut ctx, false);
+    let sessions = collect(&mut Ctx::default(), false);
     if as_json {
-        println!("{}", snapshot_json(&sessions, &repos(&mut ctx)));
+        println!("{}", snapshot_json(&sessions));
         return;
     }
     if sessions.is_empty() {

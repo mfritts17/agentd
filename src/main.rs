@@ -48,8 +48,6 @@ const USAGE: &str = "usage: agentd <command>
   decide <id> allow|deny         answer a permission prompt waiting on Noctalia
   send <id> <text>               type text into the session and press Enter (tmux, kitty or wezterm)
   stop <id>                      end the session (SIGTERM)
-  worktree add <dir> <branch>    add a worktree beside the repository as <repo>-<branch>; prints its path
-  worktree remove <path>         remove a worktree no agent is running in
   install-hooks [--agent claude|gemini|codex] [cmd]
   uninstall-hooks [--agent claude|gemini|codex]";
 
@@ -88,7 +86,6 @@ fn main() -> ExitCode {
         Some("decide") => id_cmd(|id| approve::cmd_decide(id, &std::env::args().nth(3).unwrap_or_default())),
         Some("send") => id_cmd(|id| commands::cmd_send(id, &std::env::args().skip(3).collect::<Vec<_>>().join(" "))),
         Some("stop") => id_cmd(commands::cmd_stop),
-        Some("worktree") => git::cmd_worktree(rest),
         Some("install-hooks") => install::cmd_hooks(true, rest),
         Some("uninstall-hooks") => install::cmd_hooks(false, rest),
         _ => {

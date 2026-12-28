@@ -1,7 +1,6 @@
 --!nonstrict
--- Panel: every session, most urgent first; the ones in a repository's linked
--- worktrees show as a tree, repository > branch > agents. Up / Down (or k / j)
--- select a card and Enter jumps to its agent, as does clicking it. Actions:
+-- Panel: every session, most urgent first. Up / Down (or k / j) select a card
+-- and Enter jumps to its agent, as does clicking it. Actions:
 -- Allow / Deny (a permission prompt waiting on Noctalia), Interrupt, End (click
 -- twice to confirm), and a reply box for agents waiting on you.
 
@@ -148,75 +147,6 @@ local function card(s, now)
   }, lines)
 end
 
--- Children of a tree node, indented behind a guide line.
-local function branch(key, children)
-  return ui.row({ key = key, gap = 12, paddingH = 6, align = "stretch" }, {
-    ui.box({ width = 2, fill = "outline/0.5" }),
-    ui.column({ gap = 8, flexGrow = 1 }, children),
-  })
-end
-
-local function heading(key, glyph, text, path)
-  return ui.row({ key = key, gap = 6, align = "center" }, {
-    ui.glyph({ name = glyph, size = 14, color = "primary" }),
-    ui.label({ text = text, fontWeight = "bold", fontSize = 13, maxLines = 1 }),
-    ui.label({ text = shared.tilde(path), color = "on_surface_variant", fontSize = 11, flexGrow = 1, maxLines = 1 }),
-  })
-end
-
--- Repository > branch > cards, for the worktrees that have sessions.
-local function tree(repo, byWorktree, now)
-  local worktrees = {}
-  for i, wt in ipairs(repo.worktrees) do
-    if byWorktree[wt.path] ~= nil then
-      local cards = {}
-      for _, s in ipairs(byWorktree[wt.path]) do
-        table.insert(cards, card(s, now))
-      end
-      table.insert(worktrees, heading("wt-" .. wt.path, i == 1 and "home" or "git-branch", wt.branch, wt.path))
-      table.insert(worktrees, branch("in-" .. wt.path, cards))
-    end
-  end
-  return ui.column({ key = "repo-" .. repo.root, gap = 8 }, {
-    heading("name-" .. repo.root, "folder", repo.name, repo.root),
-    branch("trees-" .. repo.root, worktrees),
-  })
-end
-
-local function sessionsView(body, sessions, repos, now)
-  if #sessions == 0 then
-    table.insert(body, ui.label({ text = "No agents running", color = "on_surface_variant" }))
-  end
-  local byWorktree = {}
-  for _, s in ipairs(sessions) do
-    local path = s.worktree or ""
-    byWorktree[path] = byWorktree[path] or {}
-    table.insert(byWorktree[path], s)
-  end
-  local repoOf = {} -- worktree path -> its repository, when a linked worktree has sessions
-  for _, repo in ipairs(repos) do
-    local linked = false
-    for i, wt in ipairs(repo.worktrees) do
-      linked = linked or (i > 1 and byWorktree[wt.path] ~= nil)
-    end
-    if linked then
-      for _, wt in ipairs(repo.worktrees) do
-        repoOf[wt.path] = repo
-      end
-    end
-  end
-  local shown = {}
-  for _, s in ipairs(sessions) do
-    local repo = repoOf[s.worktree or ""]
-    if repo == nil then
-      table.insert(body, card(s, now))
-    elseif not shown[repo.root] then
-      shown[repo.root] = true
-      table.insert(body, tree(repo, byWorktree, now))
-    end
-  end
-end
-
 render = function()
   local snap = snapshot or { sessions = {}, counts = {} }
   local sessions = snap.sessions or {}
@@ -231,7 +161,12 @@ render = function()
     table.insert(body, ui.label({ text = snap.error or "agentd unavailable", color = "error" }))
   else
     order = {}
-    sessionsView(body, sessions, snap.repos or {}, now)
+    if #sessions == 0 then
+      table.insert(body, ui.label({ text = "No agents running", color = "on_surface_variant" }))
+    end
+    for _, s in ipairs(sessions) do
+      table.insert(body, card(s, now))
+    end
   end
 
   local summary = string.format(

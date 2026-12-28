@@ -217,55 +217,13 @@ fn install_hooks_round_trips() {
 }
 
 #[test]
-fn sessions_in_linked_worktrees_show_branch_and_repo() {
-    let env = Env::new("worktrees");
-    let repo = env.path("app");
-    let linked = env.path("app-feat");
-    write(&repo.join(".git/HEAD"), "ref: refs/heads/main\n");
-    write(&repo.join(".git/worktrees/feat/HEAD"), "ref: refs/heads/feat/login\n");
-    write(&repo.join(".git/worktrees/feat/commondir"), "../..\n");
-    write(&repo.join(".git/worktrees/feat/gitdir"), &format!("{}\n", linked.join(".git").display()));
-    write(&linked.join(".git"), &format!("gitdir: {}\n", repo.join(".git/worktrees/feat").display()));
-    fs::create_dir_all(linked.join("src")).unwrap();
-    let cwd = linked.join("src");
-    env.run(&["report", "--agent", "claude", "--id", "w1", "--status", "working", "--cwd", cwd.to_str().unwrap()], "");
-
-    let snap = env.snapshot();
-    let s = &snap["sessions"][0];
-    assert_eq!((s["branch"].as_str(), s["worktree"].as_str()), (Some("feat/login"), linked.to_str()));
-    assert_eq!(
-        snap["repos"],
-        json!([{"name": "app", "root": repo, "worktrees": [
-            {"path": repo, "branch": "main"},
-            {"path": linked, "branch": "feat/login"},
-        ]}])
-    );
-}
-
-#[test]
-fn watch_remembers_repositories_across_restarts() {
-    let env = Env::new("known-repos");
-    let repo = env.path("app");
-    write(&repo.join(".git/HEAD"), "ref: refs/heads/main\n");
-    let first_line = || {
-        let mut watch = Command::new(env!("CARGO_BIN_EXE_agentd"))
-            .arg("watch")
-            .env("XDG_RUNTIME_DIR", &env.dir)
-            .env("HOME", &env.dir)
-            .env_remove("NIRI_SOCKET")
-            .stdout(Stdio::piped())
-            .spawn()
-            .unwrap();
-        let mut line = String::new();
-        BufReader::new(watch.stdout.take().unwrap()).read_line(&mut line).unwrap();
-        watch.kill().unwrap();
-        watch.wait().unwrap();
-        serde_json::from_str::<Value>(&line).unwrap()
-    };
-    env.run(&["report", "--agent", "claude", "--id", "k1", "--status", "working", "--cwd", repo.to_str().unwrap()], "");
-    first_line();
-    env.run(&["report", "--agent", "claude", "--id", "k1", "--status", "end"], "");
-
-    let snap = first_line();
-    assert_eq!((&snap["total"], &snap["repos"][0]["root"]), (&json!(0), &json!(repo)));
+fn a_session_shows_the_branch_checked_out_where_it_runs() {
+    let env = Env::new("branch");
+    let git = env.path("app.git");
+    let cwd = env.path("app/src");
+    write(&git.join("HEAD"), "ref: refs/heads/feat/login\n");
+    write(&env.path("app/.git"), "gitdir: ../app.git\n");
+    fs::create_dir_all(&cwd).unwrap();
+    env.run(&["report", "--agent", "claude", "--id", "b1", "--status", "working", "--cwd", cwd.to_str().unwrap()], "");
+    assert_eq!(env.session("b1")["branch"], "feat/login");
 }
