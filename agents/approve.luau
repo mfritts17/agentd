@@ -8,13 +8,15 @@
 local shared = require("./shared.luau")
 
 local snapshot = noctalia.state.get("agents.state")
+local copiedPid = nil -- asking_pid of the request last copied
+local render
 
 -- "Permission: Bash: rm -rf target" -> "Bash"
 local function toolName(s)
   return (s.detail or ""):match("^Permission: ([^:]+)") or "a tool"
 end
 
-local function render()
+render = function()
   local waiting = shared.askingSessions(snapshot and snapshot.sessions)
   local s = waiting[1]
   if s == nil then
@@ -63,6 +65,18 @@ local function render()
         tooltip = "Jump to the agent and answer in its terminal",
         onClick = function()
           shared.focus(s.id)
+        end,
+      }),
+      ui.button({
+        text = copiedPid == s.asking_pid and "Copied" or "Copy",
+        glyph = "copy",
+        variant = "ghost",
+        tooltip = "Copy the request; it stays open",
+        onClick = function()
+          if noctalia.copyToClipboard(s.request ~= "" and s.request or s.detail, "text/plain") then
+            copiedPid = s.asking_pid
+            render()
+          end
         end,
       }),
       ui.spacer({ flexGrow = 1 }),
