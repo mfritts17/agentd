@@ -24,10 +24,7 @@ render = function()
     return
   end
   local agent = (s.agent or "agent"):gsub("^%l", string.upper)
-  local place = { shared.name(s) }
-  if s.branch ~= nil and s.branch ~= "" then
-    table.insert(place, s.branch)
-  end
+  local place = { shared.fullName(s) }
   if #waiting > 1 then
     table.insert(place, "1 of " .. tostring(#waiting))
   end
@@ -50,7 +47,7 @@ render = function()
       }),
     }),
     ui.column({ padding = 12, radius = 10, fill = "surface_container" }, {
-      ui.label({ text = s.request ~= "" and s.request or s.detail, maxWidth = 496, fontFamily = "monospace", fontSize = 12, maxLines = 14 }),
+      ui.label({ text = shared.request(s), maxWidth = 496, fontFamily = "monospace", fontSize = 12, maxLines = 14 }),
     }),
     s.prompt ~= nil and s.prompt ~= "" and ui.label({
       text = "› " .. s.prompt,
@@ -75,7 +72,7 @@ render = function()
         variant = "ghost",
         tooltip = "Copy the request; it stays open",
         onClick = function()
-          if noctalia.copyToClipboard(s.request ~= "" and s.request or s.detail, "text/plain") then
+          if noctalia.copyToClipboard(shared.request(s), "text/plain") then
             copiedPid = s.asking_pid
             render()
           end

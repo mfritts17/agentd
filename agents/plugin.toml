@@ -65,7 +65,7 @@ width = 760
 height = "content"
 max_height = 620
 keyboard_focus = "exclusive" # so the arrow keys work as soon as it opens
-capture_keys = ["Up", "Down", "k", "j", "Return"]
+capture_keys = ["Up", "Down", "k", "j", "Return", "a", "d"]
 placement = "floating"
 position = "top_center"
 

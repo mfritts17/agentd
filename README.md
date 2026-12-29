@@ -19,9 +19,11 @@ anything else.
   (`Bash: cargo test`, or `Permission: Bash: rm -rf target` when it asks), your
   last prompt, how long it has been working, its model and context size, and how
   long it has worked and waited on you in total. Click a card to jump to it, or
-  use Up / Down (or `k` / `j`) and Enter. **Allow** / **Deny** a waiting
-  permission prompt, **Interrupt** it (sends Esc), type a **reply** into it, or
-  **End** it. Interrupt and reply need tmux, kitty or wezterm.
+  use Up / Down (or `k` / `j`) and Enter. A waiting permission
+  prompt shows its full request with **Allow** / **Deny** (or `a` / `d` on the
+  selected card). You can also **Interrupt** an agent (sends Esc), type a
+  **reply** into it, or **End** it. Interrupt and reply need tmux, kitty or
+  wezterm.
 - **Approve dialog:** when Claude Code asks for permission and you aren't
   looking at its window, a dialog pops up over everything, like a polkit agent:
   which agent, which tool, the full command, and **Allow** / **Deny**, which
@@ -177,15 +179,16 @@ agentd send <id> <text>    # type text and press Enter (tmux/kitty/wezterm sessi
 agentd stop <id>           # end the session (SIGTERM)
 ```
 
-### Keybinding: jump to the agent that needs you
+### Keybindings
 
 ```kdl
 // niri config.kdl, inside binds { }
-Mod+A { spawn "noctalia" "msg" "plugin" "marcf/agents:service" "all" "focus-attention"; }
+Mod+A { spawn "noctalia" "msg" "panel-toggle" "marcf/agents:panel"; }
+Mod+Shift+A { spawn "noctalia" "msg" "plugin" "marcf/agents:service" "all" "focus-attention"; }
 ```
 
-This focuses the session that has needed you longest. Pressing it again while on
-one moves to the next. The service also takes `focus`, `interrupt` and `stop`
+The first opens the panel, like the bar icon. The second focuses the session
+that has needed you longest; pressing it again while on one moves to the next. The service also takes `focus`, `interrupt` and `stop`
 with a session id.
 
 To answer the approve dialog from the keyboard:

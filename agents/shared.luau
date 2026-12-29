@@ -80,6 +80,10 @@ function M.askingSessions(sessions)
   return list
 end
 
+-- Keys ignore a request this long after it appears: a double press must not
+-- answer the next one unseen.
+M.UNSEEN_MS = 500
+
 -- `agentd decide <id> allow|deny`
 function M.decide(id, answer, onError)
   M.run("decide", id, onError, answer)
@@ -94,6 +98,25 @@ function M.name(s)
     return s.project
   end
   return "agent"
+end
+
+-- Its branch and project, or just the project outside git.
+function M.title(s)
+  if type(s.branch) == "string" and s.branch ~= "" then
+    return s.branch, M.name(s)
+  end
+  return M.name(s), nil
+end
+
+-- "main · app"
+function M.fullName(s)
+  local title, project = M.title(s)
+  return project and title .. " · " .. project or title
+end
+
+-- What a permission prompt asks to run, in full.
+function M.request(s)
+  return s.request ~= nil and s.request ~= "" and s.request or s.detail or ""
 end
 
 function M.duration(secs)

@@ -1,8 +1,8 @@
 --!nonstrict
 -- Panel: every session, most urgent first. Up / Down (or k / j) select a card
--- and Enter jumps to its agent, as does clicking it. Actions:
--- Allow / Deny (a permission prompt waiting on Noctalia), Interrupt, End (click
--- twice to confirm), and a reply box for agents waiting on you.
+-- and Enter jumps to its agent, as does clicking it. Actions: Allow / Deny (a
+-- permission prompt waiting on Noctalia; also the a / d keys), Interrupt, End
+-- (click twice to confirm), and a reply box for idle agents.
 
 local shared = require("./shared.luau")
 
@@ -11,6 +11,7 @@ local selected = nil -- session id the keyboard is on
 local order = {} -- session ids as shown, top to bottom
 local confirmStop = nil -- session id armed for "End"
 local replies = {} -- session id -> reply draft
+local askedAt = {} -- session id -> { pid, ms } of its waiting request, when first seen
 local typing = nil -- session id whose reply Enter sends
 local errorText = nil
 
@@ -26,11 +27,28 @@ local function focus(id)
   panel.close()
 end
 
+local function noteRequests()
+  local seen = {}
+  for _, s in ipairs(shared.askingSessions(snapshot and snapshot.sessions)) do
+    local known = askedAt[s.id]
+    seen[s.id] = known and known.pid == s.asking_pid and known or { pid = s.asking_pid, ms = noctalia.nowMs() }
+  end
+  askedAt = seen
+end
+
+local function decideSelected(answer)
+  local asked = askedAt[selected or ""]
+  if asked ~= nil and noctalia.nowMs() - asked.ms >= shared.UNSEEN_MS then
+    shared.decide(selected, answer, showError)
+  end
+end
+
 local function actions(s)
   local buttons = {}
   if shared.asking(s) then
     table.insert(buttons, ui.button({
       text = "Deny",
+      tooltip = "d",
       glyph = "x",
       variant = "ghost",
       controlSize = "sm",
@@ -40,6 +58,7 @@ local function actions(s)
     }))
     table.insert(buttons, ui.button({
       text = "Allow",
+      tooltip = "a",
       glyph = "check",
       variant = "default",
       controlSize = "sm",
@@ -94,7 +113,7 @@ local function replyBox(s)
   return ui.input({
     key = "reply-" .. s.id,
     value = replies[s.id] or "",
-    placeholder = "Reply to " .. shared.name(s) .. "…",
+    placeholder = "Reply to " .. shared.fullName(s) .. "…",
     controlSize = "sm",
     onChange = function(text)
       replies[s.id] = text
@@ -110,18 +129,20 @@ end
 local function card(s, now)
   local info = shared.info(s.status)
   local isSelected = selected == s.id
-  local hasBranch = s.branch ~= nil and s.branch ~= ""
+  local title, project = shared.title(s)
   table.insert(order, s.id)
   local lines = {
     ui.row({ gap = 8, align = "center" }, {
       ui.box({ width = 9, height = 9, radius = 5, fill = info.color }),
-      ui.label({ text = hasBranch and s.branch or shared.name(s), fontWeight = "semibold", maxLines = 1 }),
-      ui.label({ text = hasBranch and shared.name(s) or "", color = "on_surface_variant", fontSize = 11, flexGrow = 1, maxLines = 1 }),
+      ui.label({ text = title, fontWeight = "semibold", maxLines = 1 }),
+      ui.label({ text = project or "", color = "on_surface_variant", fontSize = 11, flexGrow = 1, maxLines = 1 }),
       s.status ~= "working" and ui.label({ text = info.label, color = info.color, fontSize = 11 }) or ui.spacer({}),
       ui.label({ text = shared.when(s, now), color = "on_surface_variant", fontSize = 11 }),
     }),
   }
-  if s.detail ~= nil and s.detail ~= "" then
+  if shared.asking(s) then
+    table.insert(lines, ui.label({ text = shared.request(s), fontFamily = "monospace", fontSize = 12 }))
+  elseif s.detail ~= nil and s.detail ~= "" then
     table.insert(lines, ui.label({ text = s.detail, color = info.color, fontSize = 12, maxLines = 2 }))
   end
   if s.prompt ~= nil and s.prompt ~= "" then
@@ -172,19 +193,25 @@ render = function()
     end
   end
 
-  local summary = string.format(
-    "%d needs you · %d working · %d idle",
-    counts.blocked or 0,
-    counts.working or 0,
-    counts.idle or 0
-  )
+  local summary = {}
+  for _, status in ipairs({ "blocked", "working", "idle" }) do
+    local n = counts[status] or 0
+    if n > 0 then
+      local info = shared.info(status)
+      table.insert(summary, ui.label({
+        text = tostring(n) .. " " .. info.label:lower(),
+        color = status == "blocked" and info.color or "on_surface_variant",
+        fontSize = 11,
+      }))
+    end
+  end
 
   panel.render(ui.column({ gap = 10, padding = 14, flexGrow = 1 }, {
     ui.row({ gap = 8, align = "center" }, {
       ui.glyph({ name = "robot", size = 18, color = "primary" }),
       ui.label({ text = "Agents", fontWeight = "bold", fontSize = 15 }),
       ui.spacer({ flexGrow = 1 }),
-      ui.label({ text = summary, color = "on_surface_variant", fontSize = 11 }),
+      ui.row({ gap = 12 }, summary),
     }),
     ui.separator({}),
     ui.scroll({ gap = 4, flexGrow = 1, revealKey = selected }, body),
@@ -193,6 +220,7 @@ end
 
 noctalia.state.watch("agents.state", function(value)
   snapshot = value
+  noteRequests()
   render()
 end)
 
@@ -201,9 +229,15 @@ function update()
   render()
 end
 
--- a focused reply box gets j and k itself, but not Up, Down or Return
-function onKey(chord, pressed)
+-- a focused reply box gets letters itself, but not Up, Down or Return
+function onKey(chord, pressed, repeated)
   if not pressed then
+    return
+  end
+  if chord == "a" or chord == "d" then
+    if not repeated then
+      decideSelected(chord == "a" and "allow" or "deny")
+    end
     return
   end
   if chord == "Return" then
@@ -227,6 +261,8 @@ end
 function onOpen()
   snapshot = noctalia.state.get("agents.state")
   confirmStop = nil
+  askedAt = {}
+  noteRequests()
   local urgent = snapshot and snapshot.sessions and snapshot.sessions[1]
   selected = urgent and urgent.id
   typing = nil

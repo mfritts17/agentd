@@ -43,7 +43,7 @@ local function render()
       height = 9,
       radius = 5,
       fill = shared.info(s.status).color,
-      tooltip = shared.name(s) .. " · " .. shared.info(s.status).label,
+      tooltip = shared.fullName(s) .. " · " .. shared.info(s.status).label,
       onClick = function()
         shared.focus(id)
       end,
@@ -72,7 +72,7 @@ local function render()
       if s.detail ~= nil and s.detail ~= "" then
         value = value .. " · " .. s.detail
       end
-      table.insert(rows, { key = shared.name(s), value = value })
+      table.insert(rows, { key = shared.fullName(s), value = value })
     end
     barWidget.setTooltip(rows)
   end

@@ -26,7 +26,10 @@ fn tool_request(input: &Value) -> String {
         .map(|k| str_of(input, k))
         .find(|s| !s.is_empty())
         .map_or_else(|| input.to_string(), str::to_string);
-    text.chars().take(2000).collect()
+    match text.char_indices().nth(2000) {
+        Some((cut, _)) => format!("{}\n… (cut: it goes on)", &text[..cut]),
+        None => text,
+    }
 }
 
 /// "Bash: cargo test", or just the tool name when its input says nothing short.

@@ -4,14 +4,12 @@
 -- Runs `agentd watch`, which prints one JSON snapshot per line on every change
 -- (plus a heartbeat every 5 s), and republishes it as "agents.state". If the
 -- stream goes quiet (agentd missing, crashed, rebuilt - watch exits when its
--- binary is replaced - or noctalia lost the pipe) it is restarted. Notifications carry a button that jumps to the agent; permission
--- prompts waiting on an answer open the approve dialog instead.
+-- binary is replaced - or noctalia lost the pipe) it is restarted. Clicking
+-- a notification jumps to its agent; permission prompts waiting on an answer open the approve dialog instead.
 
 local shared = require("./shared.luau")
 
 local STALE_MS = 15000
--- a key press this soon after a request appears was meant for the one before it
-local UNSEEN_MS = 500
 
 local lastLineMs = 0
 local startedMs = 0
@@ -41,7 +39,7 @@ function onNotifyAction(_action, context)
 end
 
 local function notifyAbout(title, s)
-  noctalia.notify(title .. ": " .. shared.name(s), s.detail or "", {
+  noctalia.notify(title .. ": " .. shared.fullName(s), s.detail or "", {
     actions = { { id = "default", label = "Show" } },
     onAction = "onNotifyAction",
     context = s.id,
@@ -129,7 +127,7 @@ local function answer(decision, otherwise)
     if otherwise ~= nil and otherwise ~= "" then
       noctalia.runAsync(otherwise)
     end
-  elseif noctalia.nowMs() - requestMs >= UNSEEN_MS then
+  elseif noctalia.nowMs() - requestMs >= shared.UNSEEN_MS then
     shared.decide(request.id, decision, errorToast)
   end
 end
