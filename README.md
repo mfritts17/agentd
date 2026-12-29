@@ -11,10 +11,6 @@ Works with [Claude Code](https://claude.com/claude-code) out of the box, has
 adapters for Gemini CLI and Codex, and a generic `agentd report` command for
 anything else.
 
-![The agents panel: one agent waits for permission, one works, two are idle](docs/panel.png)
-
-![The approve dialog, with Deny and Allow](docs/dialog.png)
-
 - **Bar widget:** one dot per agent, colored by status, plus a count of agents
   that want your attention. Click a dot to jump to that agent; hover for a
   summary.
