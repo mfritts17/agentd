@@ -31,8 +31,8 @@ anything else.
 - **Launcher:** type `/ag` in the Noctalia launcher to search sessions by
   project, activity or prompt; Enter jumps to one.
 - **Notifications** when an agent asks for permission or finishes, unless
-  you're already looking at it. **Show** (or clicking the notification) jumps
-  to the agent. Permission prompts get the approve dialog instead.
+  you're already looking at it. Click one to jump to the agent. Permission
+  prompts get the approve dialog instead.
 - **Urgent windows:** when an agent needs you, agentd rings its terminal's
   bell, so niri marks the window urgent and Noctalia's workspace indicator
   lights up the workspace it's on.

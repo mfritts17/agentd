@@ -35,14 +35,14 @@ local function errorToast(message)
   noctalia.notifyError("Agents", message)
 end
 
--- Notification button or body click: jump to the agent (context is its id).
+-- Clicking a notification jumps to the agent (context is its id).
 function onNotifyAction(_action, context)
   shared.focus(context)
 end
 
 local function notifyAbout(title, s)
   noctalia.notify(title .. ": " .. shared.name(s), s.detail or "", {
-    actions = { { id = "focus", label = "Show" } },
+    actions = { { id = "default", label = "Show" } },
     onAction = "onNotifyAction",
     context = s.id,
   })
