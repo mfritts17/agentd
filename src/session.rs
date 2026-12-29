@@ -59,6 +59,8 @@ pub struct Session {
     pub focused: bool,
     #[serde(default)]
     pub branch: String,
+    #[serde(default)]
+    pub repo: String,
     /// when the state file was last written, in ms
     #[serde(skip)]
     pub saved_ms: u64,
@@ -121,6 +123,7 @@ pub fn save(s: &Session) -> std::io::Result<()> {
     stored.window_id = None;
     stored.focused = false;
     stored.branch.clear();
+    stored.repo.clear();
     fs::write(&tmp, serde_json::to_vec(&stored)?)?;
     fs::rename(tmp, path)
 }

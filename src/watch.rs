@@ -2,7 +2,7 @@
 //! info, and `agentd watch`, which streams one per change.
 
 use crate::approve;
-use crate::git::branch;
+use crate::git::{checkout, Checkout};
 use crate::mux::{detect_mux, window_root, Mux};
 use crate::niri::{by_pid, follow, niri_windows, Followed};
 use crate::procfs::{alive, ancestors};
@@ -41,7 +41,7 @@ pub struct Ctx {
     usage: UsageCache,
     /// by (pid, pid_start): a process's environment never changes
     mux: HashMap<(u32, u64), Option<Mux>>,
-    branch: Cache<Option<String>>,
+    checkouts: Cache<Option<Checkout>>,
     /// session files as of the state dir's mtime
     stored: Option<(Option<SystemTime>, Vec<Session>)>,
     niri: Option<Followed>,
@@ -105,8 +105,8 @@ pub fn collect(ctx: &mut Ctx) -> Vec<Session> {
                 s.asking_pid = 0;
             }
             if !s.cwd.is_empty() {
-                let found = cached(&mut ctx.branch, s.cwd.clone(), GIT_TTL, || branch(Path::new(&s.cwd)));
-                s.branch = found.unwrap_or_default();
+                let found = cached(&mut ctx.checkouts, s.cwd.clone(), GIT_TTL, || checkout(Path::new(&s.cwd)));
+                Checkout { branch: s.branch, repo: s.repo } = found.unwrap_or_default();
             }
         }
         ctx.mux = mux;

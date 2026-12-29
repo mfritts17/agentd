@@ -217,15 +217,17 @@ fn install_hooks_round_trips() {
 }
 
 #[test]
-fn a_session_shows_the_branch_checked_out_where_it_runs() {
+fn a_session_in_a_worktree_shows_its_branch_and_repository() {
     let env = Env::new("branch");
-    let git = env.path("app.git");
-    let cwd = env.path("app/src");
+    let git = env.path("app/.git/worktrees/login");
+    let cwd = env.path("app-login/src");
     write(&git.join("HEAD"), "ref: refs/heads/feat/login\n");
-    write(&env.path("app/.git"), "gitdir: ../app.git\n");
+    write(&git.join("commondir"), "../..\n");
+    write(&env.path("app-login/.git"), &format!("gitdir: {}\n", git.display()));
     fs::create_dir_all(&cwd).unwrap();
     env.run(&["report", "--agent", "claude", "--id", "b1", "--status", "working", "--cwd", cwd.to_str().unwrap()], "");
-    assert_eq!(env.session("b1")["branch"], "feat/login");
+    let s = env.session("b1");
+    assert_eq!((s["branch"].as_str(), s["repo"].as_str()), (Some("feat/login"), env.path("app").to_str()));
 }
 
 #[test]

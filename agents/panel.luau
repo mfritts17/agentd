@@ -1,5 +1,6 @@
 --!nonstrict
--- Panel: every session, in `agentd watch` order. Up / Down (or k / j) select a card
+-- Panel: every session, in `agentd watch` order, those of one repository (its
+-- worktrees too) or folder together under its name. Up / Down (or k / j) select a card
 -- and Enter jumps to its agent, as does clicking it. Actions: Allow / Deny (a
 -- permission prompt waiting on Noctalia; also the a / d keys), Interrupt, End
 -- (click twice to confirm), and a reply box for idle agents.
@@ -172,6 +173,43 @@ local function card(s, now)
   }, { ui.column({ gap = 4, flexGrow = 1 }, lines), actions(s) })
 end
 
+-- Sessions by repository, or folder outside git, in the order each first appears.
+local function groups(sessions)
+  local list, byFolder = {}, {}
+  for _, s in ipairs(sessions) do
+    local folder = s.repo ~= nil and s.repo ~= "" and s.repo or s.cwd or ""
+    if folder == "" then
+      folder = s.id
+    end
+    if byFolder[folder] == nil then
+      byFolder[folder] = { folder = folder, sessions = {} }
+      table.insert(list, byFolder[folder])
+    end
+    table.insert(byFolder[folder].sessions, s)
+  end
+  return list
+end
+
+local function groupView(group, now)
+  local cards = {}
+  for _, s in ipairs(group.sessions) do
+    table.insert(cards, card(s, now))
+  end
+  if #cards == 1 then
+    return cards[1]
+  end
+  return ui.column({ key = group.folder, gap = 4 }, {
+    ui.row({ gap = 6, align = "center", paddingH = 10 }, {
+      ui.glyph({ name = "folder", size = 14, color = "primary" }),
+      ui.label({ text = group.folder:match("[^/]+$") or group.folder, fontWeight = "bold", fontSize = 12, maxLines = 1 }),
+    }),
+    ui.row({ gap = 6, paddingH = 10, align = "stretch" }, {
+      ui.box({ width = 2, fill = "outline_variant" }),
+      ui.column({ gap = 4, flexGrow = 1 }, cards),
+    }),
+  })
+end
+
 render = function()
   local snap = snapshot or { sessions = {}, counts = {} }
   local sessions = snap.sessions or {}
@@ -189,8 +227,8 @@ render = function()
     if #sessions == 0 then
       table.insert(body, ui.label({ text = noctalia.tr("empty"), color = "on_surface_variant" }))
     end
-    for _, s in ipairs(sessions) do
-      table.insert(body, card(s, now))
+    for _, group in ipairs(groups(sessions)) do
+      table.insert(body, groupView(group, now))
     end
   end
 
