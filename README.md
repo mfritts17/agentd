@@ -28,8 +28,6 @@ anything else.
   answer the prompt directly (any terminal). **Go to agent** jumps to it
   instead; focusing its window hands the prompt back to its terminal. Several
   waiting prompts come one at a time, longest waiting first.
-- **Launcher:** type `/ag` in the Noctalia launcher to search sessions by
-  project, activity or prompt; Enter jumps to one.
 - **Notifications** when an agent asks for permission or finishes, unless
   you're already looking at it. Click one to jump to the agent. Permission
   prompts get the approve dialog instead.
@@ -230,12 +228,11 @@ src/                 the agentd binary
   procfs.rs          /proc helpers, running external tools
 tests/cli.rs         end-to-end tests of the binary (`cargo test`)
 agents/              the Noctalia plugin (marcf/agents); the folder name must match the id
-  plugin.toml        manifest: service, bar widget, panel, launcher providers
+  plugin.toml        manifest: service, bar widget, panel, approve dialog
   service.luau       owns the `agentd watch` stream, publishes plugin state, notifies
   bar.luau           bar widget
   panel.luau         panel: session cards
   approve.luau       approve dialog (a layer)
-  launcher.luau      `/ag` launcher provider
   shared.luau        status vocabulary, formatting, agentd actions
 flake.nix            package + NixOS module
 ```

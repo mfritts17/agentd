@@ -1,6 +1,6 @@
 ---
 name: extend-agentd
-description: How agentd and its Noctalia plugin fit together, and how to add features to them, test them, and reload them safely. Use before changing anything in this repo - src/ (the agentd binary), tests/, agents/ (the marcf/agents plugin), or flake.nix - and when asked to add a status, an agent adapter (codex, opencode, gemini, aider...), a panel/bar/launcher feature, a notification, a multiplexer (tmux, kitty, wezterm, zellij), or a CLI command.
+description: How agentd and its Noctalia plugin fit together, and how to add features to them, test them, and reload them safely. Use before changing anything in this repo - src/ (the agentd binary), tests/, agents/ (the marcf/agents plugin), or flake.nix - and when asked to add a status, an agent adapter (codex, opencode, gemini, aider...), a panel/bar feature, a notification, a multiplexer (tmux, kitty, wezterm, zellij), or a CLI command.
 ---
 
 # Extending agentd
@@ -25,9 +25,8 @@ agents/service.luau ── noctalia.state.set("agents.state", snapshot), notific
    ├─▶ agents/bar.luau        dots (click = focus), count, tooltip
    ├─▶ agents/panel.luau      session cards (Allow / Deny / Interrupt / End, reply box),
    │                          most urgent first; arrow keys
-   ├─▶ agents/approve.luau    approve dialog (a [[layer]]), shown by the service while
-   │                          a session has asking_pid
-   └─▶ agents/launcher.luau   `/ag` search
+   └─▶ agents/approve.luau    approve dialog (a [[layer]]), shown by the service while
+                              a session has asking_pid
 actions: shared.run(action, id[, text]) ──▶ `agentd focus|interrupt|decide|send|stop <id>`
 ```
 
@@ -138,11 +137,11 @@ The session file is agent-agnostic: an adapter only creates and updates
 5. Panel: `shared.facts()` shows `mux.kind`; Allow, Interrupt and the reply
    box appear for any `mux`, so make sure typing works before adding detection.
 
-### Add a field to cards / tooltip / launcher
+### Add a field to cards / tooltip
 
 Rust: set it in the adapter for the right event (truncate user-controlled text
 with `truncate()`), or derive it in `collect()`. Luau: `card()` in
-`panel.luau`, tooltip rows in `bar.luau`, results in `launcher.luau`, or the
+`panel.luau`, tooltip rows in `bar.luau`, or the
 one-line summary `shared.facts()`.
 
 ### Add a CLI command
@@ -239,7 +238,6 @@ homes, and never `rm -rf` a variable you reassigned (like `HOME`).
    noctalia msg panel-toggle marcf/agents:panel; sleep 1
    niri msg action screenshot-screen --show-pointer false --path /tmp/agents.png   # then view it
    noctalia msg panel-close
-   noctalia msg panel-open launcher /ag          # launcher providers
    agentd report --agent claude --id demo-1 --status end
    ```
 

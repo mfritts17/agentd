@@ -3,9 +3,8 @@
 # The `agentd` Rust binary (the repo root) does the work: agent hooks feed it
 # session state, and `agentd watch` streams a JSON snapshot on every change,
 # with each session mapped to its niri window. The service entry owns that
-# stream and publishes it as plugin state; the bar widget, the panel, the
-# approve dialog and the launcher providers only render it and run
-# `agentd <command>`.
+# stream and publishes it as plugin state; the bar widget, the panel and
+# the approve dialog only render it and run `agentd <command>`.
 #
 # The plugin directory must stay named after the id's last part ("agents"):
 # Noctalia looks plugins up by that name inside a path source.
@@ -18,7 +17,7 @@ plugin_api = 56
 author = "marcf"
 license = "MIT"
 dependencies = ["agentd"]
-tags = ["bar", "panel", "service", "launcher", "ai", "development"]
+tags = ["bar", "panel", "service", "ai", "development"]
 icon = "robot"
 description = "Status of running coding agents: who needs you, who is working, who is idle. Click to jump to its window."
 
@@ -79,11 +78,3 @@ entry = "approve.luau"
 layer = "overlay"
 keyboard = "on_demand"
 output = "focused"
-
-# Type `/ag` in the launcher to search sessions; Enter jumps to one.
-[[launcher_provider]]
-id = "search"
-entry = "launcher.luau"
-prefix = "ag"
-glyph = "robot"
-include_in_global_search = false
