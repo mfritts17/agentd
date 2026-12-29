@@ -14,14 +14,14 @@ anything else.
 - **Bar widget:** one dot per agent, colored by status, plus a count of agents
   that want your attention. Click a dot to jump to that agent; hover for a
   summary.
-- **Panel:** every session, the ones that need you first. Each card shows what
-  the agent is doing right now (`Bash: cargo test`, or
-  `Permission: Bash: rm -rf target` when it asks), your last prompt, how long
-  it has been working, its model, context size and git branch, and how long it
-  has worked and waited on you in total. Click a card to jump to it, or use
-  Up / Down (or `k` / `j`) and Enter. **Allow** / **Deny** a waiting permission
-  prompt, **Interrupt** it (sends Esc), type a **reply** into it, or **End** it.
-  Interrupt and reply need tmux, kitty or wezterm.
+- **Panel:** every session, the ones that need you first. Each card is titled
+  with its git branch and project, and shows what the agent is doing right now
+  (`Bash: cargo test`, or `Permission: Bash: rm -rf target` when it asks), your
+  last prompt, how long it has been working, its model and context size, and how
+  long it has worked and waited on you in total. Click a card to jump to it, or
+  use Up / Down (or `k` / `j`) and Enter. **Allow** / **Deny** a waiting
+  permission prompt, **Interrupt** it (sends Esc), type a **reply** into it, or
+  **End** it. Interrupt and reply need tmux, kitty or wezterm.
 - **Approve dialog:** when Claude Code asks for permission and you aren't
   looking at its window, a dialog pops up over everything, like a polkit agent:
   which agent, which tool, the full command, and **Allow** / **Deny**, which

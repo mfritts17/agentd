@@ -157,7 +157,7 @@ function M.model(m)
 end
 
 -- One line of facts for a card or tooltip: agent (when not Claude), model,
--- context size, branch, where it runs, time worked and spent waiting on you.
+-- context size, where it runs, time worked and spent waiting on you.
 function M.facts(s, now)
   now = now or os.time()
   local parts = {}
@@ -170,9 +170,6 @@ function M.facts(s, now)
   end
   if (tonumber(s.context_tokens) or 0) > 0 then
     table.insert(parts, M.tokens(s.context_tokens) .. " ctx")
-  end
-  if s.branch ~= nil and s.branch ~= "" then
-    table.insert(parts, s.branch)
   end
   if type(s.mux) == "table" and s.mux.kind then
     table.insert(parts, s.mux.kind)

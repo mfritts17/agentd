@@ -110,11 +110,13 @@ end
 local function card(s, now)
   local info = shared.info(s.status)
   local isSelected = selected == s.id
+  local hasBranch = s.branch ~= nil and s.branch ~= ""
   table.insert(order, s.id)
   local lines = {
     ui.row({ gap = 8, align = "center" }, {
       ui.box({ width = 9, height = 9, radius = 5, fill = info.color }),
-      ui.label({ text = shared.name(s), fontWeight = "semibold", flexGrow = 1, maxLines = 1 }),
+      ui.label({ text = hasBranch and s.branch or shared.name(s), fontWeight = "semibold", maxLines = 1 }),
+      ui.label({ text = hasBranch and shared.name(s) or "", color = "on_surface_variant", fontSize = 11, flexGrow = 1, maxLines = 1 }),
       s.status ~= "working" and ui.label({ text = info.label, color = info.color, fontSize = 11 }) or ui.spacer({}),
       ui.label({ text = shared.when(s, now), color = "on_surface_variant", fontSize = 11 }),
     }),

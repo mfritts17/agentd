@@ -36,6 +36,9 @@ function onQuery(query)
       if facts ~= "" then
         subtitle = subtitle .. " · " .. facts
       end
+      if s.branch ~= nil and s.branch ~= "" then
+        subtitle = subtitle .. " · " .. s.branch
+      end
       if s.detail ~= nil and s.detail ~= "" then
         subtitle = subtitle .. " · " .. s.detail
       end
