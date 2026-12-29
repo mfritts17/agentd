@@ -32,6 +32,7 @@ render = function()
     table.insert(place, "1 of " .. tostring(#waiting))
   end
 
+  -- the layer is sized before text wraps, so labels that can wrap need maxWidth
   layer.render(ui.column({
     width = 560,
     gap = 14,
@@ -49,10 +50,11 @@ render = function()
       }),
     }),
     ui.column({ padding = 12, radius = 10, fill = "surface_container" }, {
-      ui.label({ text = s.request ~= "" and s.request or s.detail, fontFamily = "monospace", fontSize = 12, maxLines = 14 }),
+      ui.label({ text = s.request ~= "" and s.request or s.detail, maxWidth = 496, fontFamily = "monospace", fontSize = 12, maxLines = 14 }),
     }),
     s.prompt ~= nil and s.prompt ~= "" and ui.label({
       text = "› " .. s.prompt,
+      maxWidth = 520,
       color = "on_surface_variant",
       fontSize = 11,
       maxLines = 2,
