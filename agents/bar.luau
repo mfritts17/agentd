@@ -19,8 +19,8 @@ local function render()
   end
   barWidget.setVisible(true)
 
-  local top = sessions[1] and shared.info(sessions[1].status) or nil
-  local glyphColor = top and top.color or "on_surface_variant"
+  local top = (counts.blocked or 0) > 0 and "blocked" or (counts.working or 0) > 0 and "working" or "idle"
+  local glyphColor = shared.info(top).color
   if snap.available == false then
     glyphColor = "on_surface_variant/0.5"
   end

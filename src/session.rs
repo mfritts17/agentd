@@ -35,6 +35,9 @@ pub struct Session {
     pub worked: u64,
     #[serde(default)]
     pub waited: u64,
+    /// when you last went to its window
+    #[serde(default)]
+    pub visited: u64,
     #[serde(default)]
     pub transcript: String,
     /// the hook waiting for a Noctalia answer to a permission prompt (0: none)
@@ -177,8 +180,4 @@ pub fn set_cwd(s: &mut Session, cwd: &str) {
         s.cwd = cwd.to_string();
         s.project = project_name(cwd);
     }
-}
-
-pub fn priority(status: &str) -> usize {
-    STATUSES.iter().position(|s| *s == status).unwrap_or(STATUSES.len())
 }

@@ -1,5 +1,5 @@
 --!nonstrict
--- Panel: every session, most urgent first. Up / Down (or k / j) select a card
+-- Panel: every session, in `agentd watch` order. Up / Down (or k / j) select a card
 -- and Enter jumps to its agent, as does clicking it. Actions: Allow / Deny (a
 -- permission prompt waiting on Noctalia; also the a / d keys), Interrupt, End
 -- (click twice to confirm), and a reply box for idle agents.

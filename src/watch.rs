@@ -6,9 +6,10 @@ use crate::git::branch;
 use crate::mux::{detect_mux, window_root, Mux};
 use crate::niri::{by_pid, follow, niri_windows, Followed};
 use crate::procfs::{alive, ancestors};
-use crate::session::{load, lock, now, priority, save, session_path, state_dir, Session};
+use crate::session::{load, lock, now, save, session_path, state_dir, Session};
 use crate::transcript::{transcript_usage, UsageCache};
 use serde_json::{json, Value};
+use std::cmp::Reverse;
 use std::collections::HashMap;
 use std::fs;
 use std::io::Write;
@@ -110,8 +111,16 @@ pub fn collect(ctx: &mut Ctx) -> Vec<Session> {
         }
         ctx.mux = mux;
     }
-    out.sort_by(|a, b| priority(&a.status).cmp(&priority(&b.status)).then(b.updated.cmp(&a.updated)));
+    // the ones that need you, then the last one you were in or started
+    out.sort_by_key(|s| Reverse((s.status == "blocked", s.visited.max(s.started), s.updated)));
     out
+}
+
+fn mark_visited(id: &str) {
+    let _lock = lock();
+    let Some(mut s) = session_path(id).and_then(|p| load(&p)) else { return };
+    s.visited = now();
+    let _ = save(&s);
 }
 
 /// -> idle, re-reading first so an adapter write that just landed wins.
@@ -178,6 +187,8 @@ pub fn cmd_watch(interval_ms: u64, bell: bool) -> ExitCode {
         let now_focused: Vec<String> = sessions.iter().filter(|s| s.focused).map(|s| s.id.clone()).collect();
         if focused.as_ref() != Some(&now_focused) {
             approve::publish(&now_focused.iter().map(String::as_str).collect::<Vec<_>>());
+            let before = focused.unwrap_or_default();
+            now_focused.iter().filter(|id| !before.contains(id)).for_each(|id| mark_visited(id));
             focused = Some(now_focused);
         }
         if bell {

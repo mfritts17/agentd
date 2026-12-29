@@ -227,3 +227,19 @@ fn a_session_shows_the_branch_checked_out_where_it_runs() {
     env.run(&["report", "--agent", "claude", "--id", "b1", "--status", "working", "--cwd", cwd.to_str().unwrap()], "");
     assert_eq!(env.session("b1")["branch"], "feat/login");
 }
+
+#[test]
+fn sessions_that_need_you_come_first_then_the_last_visited() {
+    let env = Env::new("order");
+    for (id, status, visited) in [("a", "working", 1), ("b", "idle", 9), ("c", "idle", 5), ("d", "blocked", 0)] {
+        env.run(&["report", "--agent", "claude", "--id", id, "--status", status], "");
+        let path = env.path(&format!("agentd/sessions/{id}.json"));
+        let mut s: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+        s["started"] = json!(0);
+        s["visited"] = json!(visited);
+        write(&path, &s.to_string());
+    }
+    let snap = env.snapshot();
+    let order: Vec<&str> = snap["sessions"].as_array().unwrap().iter().filter_map(|s| s["id"].as_str()).collect();
+    assert_eq!(order, ["d", "b", "c", "a"]);
+}
