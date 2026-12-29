@@ -11,9 +11,9 @@ Works with [Claude Code](https://claude.com/claude-code) out of the box, has
 adapters for Gemini CLI and Codex, and a generic `agentd report` command for
 anything else.
 
-![The agents panel: one agent waits for permission, one works, two are idle](docs/panel.png)
+![The agents panel: one agent waits for permission, one works, two are idle](agents/images/panel.png)
 
-![The approve dialog, with Deny and Allow](docs/dialog.png)
+![The approve dialog, with Deny and Allow](agents/images/dialog.png)
 
 - **Bar widget:** one dot per agent, colored by status, plus a count of agents
   that want your attention. Click a dot to jump to that agent; hover for a
@@ -93,7 +93,7 @@ Noctalia not running, or the window focused, it doesn't wait at all.
 
 ```nix
 {
-  inputs.agentd.url = "github:<you>/agentd";
+  inputs.agentd.url = "github:mfritts17/agentd";
 
   outputs = { nixpkgs, agentd, ... }: {
     nixosConfigurations.myhost = nixpkgs.lib.nixosSystem {
@@ -106,7 +106,7 @@ Noctalia not running, or the window focused, it doesn't wait at all.
 ### Cargo
 
 ```sh
-cargo install --path .
+cargo install --git https://github.com/mfritts17/agentd
 ```
 
 If `~/.cargo/bin` (or wherever you install it) is not on the PATH Noctalia runs
@@ -193,8 +193,8 @@ Mod+Shift+A { spawn "noctalia" "msg" "plugin" "marcf/agents:service" "all" "focu
 ```
 
 The first opens the panel, like the bar icon. The second focuses the session
-that has needed you longest; pressing it again while on one moves to the next. The service also takes `focus`, `interrupt` and `stop`
-with a session id.
+that has needed you longest; pressing it again while on one moves to the next.
+The service also takes `focus`, `interrupt` and `stop` with a session id.
 
 To answer the approve dialog from the keyboard:
 
@@ -244,6 +244,9 @@ agents/              the Noctalia plugin (marcf/agents); the folder name must ma
   panel.luau         panel: session cards
   approve.luau       approve dialog (a layer)
   shared.luau        status vocabulary, formatting, agentd actions
+  translations/      on-screen text
+  images/            screenshots for both READMEs
+  README.md          the plugin's page in the plugin store
 flake.nix            package + NixOS module
 ```
 

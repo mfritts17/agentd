@@ -1,25 +1,22 @@
-# Agents: herdr-style status of coding agents in the Noctalia bar.
+# Agents: status of coding agents in the Noctalia bar.
 #
-# The `agentd` Rust binary (the repo root) does the work: agent hooks feed it
-# session state, and `agentd watch` streams a JSON snapshot on every change,
-# with each session mapped to its niri window. The service entry owns that
-# stream and publishes it as plugin state; the bar widget, the panel and
-# the approve dialog only render it and run `agentd <command>`.
-#
-# The plugin directory must stay named after the id's last part ("agents"):
-# Noctalia looks plugins up by that name inside a path source.
+# The `agentd` binary (https://github.com/mfritts17/agentd) does the work: agent
+# hooks feed it session state, and `agentd watch` streams a JSON snapshot on every
+# change, with each session mapped to its niri window. The service entry owns that
+# stream and publishes it as plugin state; the bar widget, the panel and the
+# approve dialog only render it and run `agentd <command>`.
 
 id = "marcf/agents"
 name = "Agents"
-version = "0.2.0"
-# 56 for notification action buttons (click a notification to jump to the agent)
+version = "0.3.0"
+# 56 for notification actions (click a notification to jump to the agent)
 plugin_api = 56
 author = "marcf"
 license = "MIT"
 dependencies = ["agentd"]
-tags = ["bar", "panel", "service", "ai", "development"]
+tags = ["bar", "panel", "service", "ai", "development", "niri"]
 icon = "robot"
-description = "Status of running coding agents: who needs you, who is working, who is idle. Click to jump to its window."
+description = "See what your coding agents are doing, answer their permission prompts, and jump to their windows."
 
 [[setting]]
 key = "agentd_command"
