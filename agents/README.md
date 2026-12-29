@@ -4,7 +4,7 @@ See what your coding agents are doing from the Noctalia bar on niri: who needs
 you, who is working and who is idle. Answer Claude Code's permission prompts
 without switching to its terminal, and jump to any agent's window in one click.
 
-![The agents panel: one agent waits for permission, one works, two are idle](images/panel.png)
+![The agents panel: agents grouped by repository, one waiting for permission](images/panel.png)
 
 ## Plugin
 
@@ -48,8 +48,10 @@ to that agent, or the robot to open the panel. Hover for a summary.
 noctalia msg panel-toggle marcf/agents:panel
 ```
 
-Each card shows an agent's branch and project, what it is doing, your last
-prompt, its model and context size. Click a card to jump to it.
+Agents that need you come first, then the one you were in last. Agents in the
+same repository, including its worktrees, are grouped. Each card shows an agent's
+branch and project, your first and last prompts, what it is doing, its model and
+context size. Click a card to jump to it.
 
 | Key | Action |
 | --- | --- |
@@ -57,8 +59,8 @@ prompt, its model and context size. Click a card to jump to it.
 | Return | Jump to the selected agent |
 | `a` / `d` | Allow / deny the selected agent's permission prompt |
 
-The × ends an agent (click it twice). Agents in tmux, kitty or wezterm can also
-be interrupted, and sent a reply while idle.
+Agents in tmux, kitty or wezterm can also be interrupted, and sent a reply while
+idle.
 
 **Approve dialog:** when Claude Code asks for permission while its window isn't
 focused, a dialog shows the full request with **Allow** and **Deny**. **Go to
@@ -104,10 +106,10 @@ Mod+Escape repeat=false allow-inhibiting=false { spawn-sh "noctalia msg plugin m
 
 - **Processes:** the service keeps one `agentd watch` running. Buttons and IPC
   events run `agentd` with a session id, and `allow` / `deny` can run the command
-  you give them. Ending an agent runs `kill`. `agentd` calls `tmux`,
+  you give them. The `stop` event runs `kill`. `agentd` calls `tmux`,
   `kitty` or `wezterm` only for agents running inside them.
 - **Files:** `agentd` keeps session state in `$XDG_RUNTIME_DIR/agentd` and reads
-  Claude Code's transcripts for the model and context size. Only
+  Claude Code's transcripts for the first prompt, model and context size. Only
   `agentd install-hooks` and `uninstall-hooks`, which you run yourself, edit your
   agents' configuration.
 - **Network:** none.

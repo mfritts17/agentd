@@ -23,8 +23,8 @@ agentd watch [ms] [--bell] ── collect(): prune dead pids, detect_mux (tmux/k
         ▼ one JSON line per change (+5 s heartbeat)
 agents/service.luau ── noctalia.state.set("agents.state", snapshot), notifications
    ├─▶ agents/bar.luau        dots (click = focus), count, tooltip
-   ├─▶ agents/panel.luau      session cards (Allow / Deny / Interrupt / End, reply box),
-   │                          most urgent first; arrow keys
+   ├─▶ agents/panel.luau      session cards (Allow / Deny / Interrupt, reply box),
+   │                          needs-you then last visited first; arrow keys
    └─▶ agents/approve.luau    approve dialog (a [[layer]]), shown by the service while
                               a session has asking_pid
 actions: shared.run(action, id[, text]) ──▶ `agentd focus|interrupt|decide|send|stop <id>`
@@ -48,14 +48,14 @@ branch; `install.rs`; `procfs.rs` /proc and `run()` / `output()`.
   `{sessions, counts{blocked,working,idle}, total, now}`; each
   session is the `Session` struct. Persisted fields: `id, agent, pid,
   pid_start, cwd, project, status, detail, prompt, started, updated, since,
-  worked, waited, transcript, asking_pid, request` (`asking_pid` is the hook
+  worked, waited, visited, transcript, asking_pid, request` (`asking_pid` is the hook
   waiting on the approve dialog; `collect()` zeroes it once that pid is gone). Derived each snapshot and cleared by `save()`:
-  `model, context_tokens, mux, window_id, focused, branch`
+  `model, first_prompt, context_tokens, mux, window_id, focused, branch, repo`
   (`saved_ms`, the file's mtime, is never serialized). Adding a field: `#[serde(default)]`
   (old state files must still parse); if it's derived, clear it in `save()`;
   read it in Luau defensively (`s.field ~= nil and s.field ~= ""`).
 - **Statuses** are exactly `blocked | working | idle` (`STATUSES` in
-  Rust, whose order is the priority; `shared.STATUS` in Luau). A
+  Rust; `shared.STATUS` in Luau). A
   new status goes in all of them plus `counts` in `snapshot_json()`. Change
   status only through `Session::set_status()` - it maintains `since` and adds
   the finished stretch to `worked` / `waited`.
@@ -79,7 +79,8 @@ branch; `install.rs`; `procfs.rs` /proc and `run()` / `output()`.
    `status` and `updated` are unchanged, so an adapter write that just landed
    wins. Keep that compare-before-write pattern for any watch-side mutation.
 4. **`watch` stays cheap and exits when stdout closes.** It wakes on niri
-   events and otherwise every 400 ms: spawn no processes per tick (tmux and
+   events and on `notify()` (every `save()` sends a datagram to `watch.sock`),
+   and otherwise every 2 s: spawn no processes per tick (tmux and
    git lookups are cached 3 s in `Ctx` with `cached()`, mux by pid, transcripts
    by size+mtime, session files by the state dir's mtime). Read git state from
    `.git` files (`git.rs`), never by running `git`. Don't swallow stdout write
@@ -160,7 +161,7 @@ with no callback), so it survives `panel.close()`; pass an `onError` callback
 when the UI should show failures (the panel's `showError`). Keyboard/IPC entry
 points go in `onIpc(event, payload)` in `service.luau`
 (`noctalia msg plugin marcf/agents:service all <event> [payload]`).
-Destructive actions need a confirm step (see the panel's End button).
+Destructive actions need a confirm step.
 
 ### Noctalia UI/API reference
 

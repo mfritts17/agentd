@@ -1,91 +1,51 @@
 # agentd
 
-See what your coding agents are doing without leaving your desktop. agentd puts
-your agent sessions in the [Noctalia](https://noctalia.dev) bar on
-[niri](https://github.com/YaLTeR/niri), takes you to an agent's window, tmux
-pane or kitty/wezterm tab in one click, and lets you answer their permission
-prompts. Inspired by herdr, but for agents running in ordinary terminals: no
-multiplexer to adopt.
+Your coding agents in the [Noctalia](https://noctalia.dev) bar on
+[niri](https://github.com/YaLTeR/niri): see who needs you, answer permission
+prompts from anywhere, and jump to an agent's window in one click. They keep
+running in your ordinary terminals.
 
-Works with [Claude Code](https://claude.com/claude-code) out of the box, has
-adapters for Gemini CLI and Codex, and a generic `agentd report` command for
+![The agents panel: agents grouped by repository, one waiting for permission](agents/images/panel.png)
+
+Works with [Claude Code](https://claude.com/claude-code). There are adapters for
+Gemini CLI and Codex, and [`agentd report`](#other-agents-agentd-report) for
 anything else.
 
-![The agents panel: one agent waits for permission, one works, two are idle](agents/images/panel.png)
+## Quick start
+
+```sh
+cargo install --git https://github.com/mfritts17/agentd   # or use the Nix flake, below
+agentd install-hooks                                      # Claude Code reports to agentd
+
+git clone https://github.com/mfritts17/agentd ~/agentd    # the Noctalia plugin, in agents/
+noctalia msg plugins source add agentd path ~/agentd
+noctalia msg plugins enable marcf/agents
+```
+
+Then add **Agents** to your bar in Noctalia's settings. It needs Noctalia with
+plugin API 56 or newer. [Install](#install) and [Setup](#setup) have the details.
+
+## What you get
+
+- **Bar widget:** one dot per agent, colored by status, and how many need you.
+  Click a dot to jump to that agent, or the robot to open the panel.
+- **Panel:** every agent's branch, first and last prompts, current activity,
+  model and context size. Agents that need you come first, then the one you were
+  in last; those in one repository, worktrees included, are grouped.
+- **Approve dialog:** when Claude Code asks for permission and you're in another
+  window, a dialog shows the full request with **Allow** and **Deny**. It works
+  with any terminal. **Go to agent** hands the prompt back to its terminal.
+- **Notifications** when an agent needs you or finishes while you're elsewhere.
+  Click one to jump there. niri also marks the window urgent.
+- **Interrupt and reply** from the panel, for agents in tmux, kitty or wezterm.
 
 ![The approve dialog, with Deny and Allow](agents/images/dialog.png)
 
-- **Bar widget:** one dot per agent, colored by status, plus a count of agents
-  that want your attention. Click a dot to jump to that agent; hover for a
-  summary.
-- **Panel:** every session, the ones that need you first. Each card is titled
-  with its git branch and project, and shows what the agent is doing right now
-  (`Bash: cargo test`, or `Permission: Bash: rm -rf target` when it asks), your
-  last prompt, how long it has been working, its model and context size, and how
-  long it has worked and waited on you in total. Click a card to jump to it, or
-  use Up / Down (or `k` / `j`) and Enter. A waiting permission prompt shows
-  its full request with **Allow** / **Deny** (or `a` / `d` on the selected
-  card). You can also **Interrupt** an agent (sends Esc), type a
-  **reply** into it, or **End** it. Interrupt and reply need tmux, kitty or
-  wezterm.
-- **Approve dialog:** when Claude Code asks for permission and you aren't
-  looking at its window, a dialog pops up over everything, like a polkit agent:
-  which agent, which tool, the full command, and **Allow** / **Deny**, which
-  answer the prompt directly (any terminal). **Go to agent** jumps to it
-  instead; focusing its window hands the prompt back to its terminal. Several
-  waiting prompts come one at a time, longest waiting first. It stays away while
-  the panel is open, which shows the same requests.
-- **Notifications** when an agent asks for permission or finishes, unless
-  you're already looking at it. Click one to jump to the agent. Permission
-  prompts get the approve dialog instead.
-- **Urgent windows:** when an agent needs you, agentd rings its terminal's
-  bell, so niri marks the window urgent and Noctalia's workspace indicator
-  lights up the workspace it's on.
-
-## How it works
-
-```
-Claude Code / Gemini hooks ─▶ agentd hook ─────┐
-Codex notify ───────────────▶ agentd codex-notify ─▶ $XDG_RUNTIME_DIR/agentd/sessions/<id>.json
-anything else ──────────────▶ agentd report ───┘                  │
-                                                                  ▼
-Noctalia plugin ◀── one JSON line per change ── agentd watch ◀── niri events, tmux, transcripts, .git
-       │
-       └── click ──▶ agentd focus <id> ──▶ tmux select-pane / kitty focus-window ──▶ niri FocusWindow
-```
-
-`agentd` is a small Rust binary with no runtime dependencies (tmux and kitty
-are used only when a session runs inside them):
-
-- **Adapters** (`hook`, `codex-notify`, `report`) update one state file per
-  session. They always exit 0 and never block, so they can't get in the
-  agent's way.
-- **`agentd watch`** prunes sessions whose process has exited and maps each one
-  to its niri window: through the agent's parent processes up to the terminal
-  that owns a window, or for tmux through the terminal of the attached client.
-  It reads the context size and model from Claude Code transcripts, the branch
-  from the repository's `.git` files, and prints a snapshot
-  whenever something changes, with a heartbeat every 5 seconds. It follows
-  niri's event stream, so focus changes show at once, and re-reads session
-  files only when one changed; it starts no processes while it runs, except
-  tmux lookups for tmux sessions (cached).
-- **`agentd focus <id>`** selects the session's tmux pane or kitty/wezterm tab,
-  then focuses its window over niri's IPC socket.
-
-How the approve dialog works: Claude Code's `PermissionRequest` hook runs
-before it shows its own prompt. When `agentd watch` is running (so Noctalia can
-show the dialog) and the agent's window isn't focused, `agentd hook` marks the
-session as asking and waits for `agentd decide <id> allow|deny`, then hands
-Claude the answer. It stops waiting when you focus the window, when the session
-moves on, or after 590 s, and Claude shows its terminal prompt as usual. With
-Noctalia not running, or the window focused, it doesn't wait at all.
-
-| Status | Claude Code | Gemini CLI | Codex |
-| --- | --- | --- | --- |
-| `working` | `UserPromptSubmit`, `PreToolUse`, `PostToolUse` | `BeforeAgent`, `BeforeTool`, `AfterTool` | not reported |
-| `blocked` (needs you) | `PermissionRequest`, permission/elicitation `Notification` | `ToolPermission` `Notification` | not reported |
-| `idle` | `Stop`, `SessionStart`, or you pressed Esc (read from the transcript) | `AfterAgent`, `SessionStart` | `agent-turn-complete` |
-| removed | `SessionEnd`, or the process is gone | same | process gone |
+| Key in the panel | |
+| --- | --- |
+| Up / Down, `k` / `j` | select an agent |
+| Return | jump to it |
+| `a` / `d` | allow / deny its permission prompt |
 
 ## Install
 
@@ -220,6 +180,50 @@ neither can approve the next request unseen.
 | Mark window urgent | on | Ring the terminal bell when an unfocused agent needs you |
 | Hide when no agents | off | Bar widget setting |
 
+## How it works
+
+```
+Claude Code / Gemini hooks ─▶ agentd hook ─────┐
+Codex notify ───────────────▶ agentd codex-notify ─▶ $XDG_RUNTIME_DIR/agentd/sessions/<id>.json
+anything else ──────────────▶ agentd report ───┘                  │
+                                                                  ▼
+Noctalia plugin ◀── one JSON line per change ── agentd watch ◀── niri events, tmux, transcripts, .git
+       │
+       └── click ──▶ agentd focus <id> ──▶ tmux select-pane / kitty focus-window ──▶ niri FocusWindow
+```
+
+`agentd` is a small Rust binary with no runtime dependencies (tmux and kitty
+are used only when a session runs inside them):
+
+- **Adapters** (`hook`, `codex-notify`, `report`) update one state file per
+  session. They always exit 0 and never block, so they can't get in the
+  agent's way.
+- **`agentd watch`** prunes sessions whose process has exited and maps each one
+  to its niri window: through the agent's parent processes up to the terminal
+  that owns a window, or for tmux through the terminal of the attached client.
+  It reads the first prompt, context size and model from Claude Code transcripts
+  (only the new lines each time) and the branch from the repository's `.git`
+  files, and prints a snapshot whenever something changes, with a heartbeat every
+  5 seconds. Hooks and niri's event stream wake it, so changes show at once. In
+  between it sleeps, using about 0.1% of a CPU core and 3 MB of memory.
+- **`agentd focus <id>`** selects the session's tmux pane or kitty/wezterm tab,
+  then focuses its window over niri's IPC socket.
+
+How the approve dialog works: Claude Code's `PermissionRequest` hook runs
+before it shows its own prompt. When `agentd watch` is running (so Noctalia can
+show the dialog) and the agent's window isn't focused, `agentd hook` marks the
+session as asking and waits for `agentd decide <id> allow|deny`, then hands
+Claude the answer. It stops waiting when you focus the window, when the session
+moves on, or after 590 s, and Claude shows its terminal prompt as usual. With
+Noctalia not running, or the window focused, it doesn't wait at all.
+
+| Status | Claude Code | Gemini CLI | Codex |
+| --- | --- | --- | --- |
+| `working` | `UserPromptSubmit`, `PreToolUse`, `PostToolUse` | `BeforeAgent`, `BeforeTool`, `AfterTool` | not reported |
+| `blocked` (needs you) | `PermissionRequest`, permission/elicitation `Notification` | `ToolPermission` `Notification` | not reported |
+| `idle` | `Stop`, `SessionStart`, or you pressed Esc (read from the transcript) | `AfterAgent`, `SessionStart` | `agent-turn-complete` |
+| removed | `SessionEnd`, or the process is gone | same | process gone |
+
 ## Layout
 
 ```
@@ -233,7 +237,7 @@ src/                 the agentd binary
   niri.rs            niri IPC and its event stream
   mux.rs             tmux, kitty and wezterm
   transcript.rs      Claude Code transcripts: context size, model, interrupts
-  git.rs             the branch, from .git files
+  git.rs             the branch and repository, from .git files
   install.rs         install-hooks / uninstall-hooks
   procfs.rs          /proc helpers, running external tools
 tests/cli.rs         end-to-end tests of the binary (`cargo test`)
@@ -260,7 +264,7 @@ flake.nix            package + NixOS module
 - **The approve dialog is Claude Code only:** it's the one agent with a hook
   that can answer a permission prompt.
 - **Interrupt and replies need tmux, kitty or wezterm.** A plain terminal gives
-  no way to type into the agent; End and the approve dialog work everywhere.
+  no way to type into the agent; the approve dialog works everywhere.
   The kitty and wezterm paths follow their documented CLIs but haven't been run
   against them yet.
 - **Esc is noticed from Claude Code transcripts** only; Gemini and Codex
