@@ -1,7 +1,8 @@
 //! Permission prompts answered from Noctalia, like a polkit agent: the
-//! PermissionRequest hook waits for `agentd decide` and hands Claude the answer.
-//! It only waits while `watch` runs (so a dialog can show) and the agent's
-//! window isn't focused; focusing it ends the wait, leaving the terminal prompt.
+//! PermissionRequest hook waits for `agentd decide` and hands Claude the answer,
+//! while Claude also asks in its terminal and takes whichever comes first. The
+//! hook only waits while `watch` runs (so a dialog can show) and the agent's
+//! window isn't focused; focusing it ends the wait.
 
 use crate::fail;
 use crate::procfs::alive;
@@ -65,7 +66,7 @@ fn finish(id: &str, answer: Option<&str>) {
 }
 
 /// Wait for an answer to session `id`'s permission prompt, which the hook
-/// marked with its pid; None leaves it to the terminal prompt.
+/// marked with its pid; None leaves it to the terminal.
 pub fn await_answer(id: &str) -> Option<String> {
     let path = decision_path(id)?;
     let _ = fs::remove_file(&path);

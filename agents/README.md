@@ -64,7 +64,8 @@ idle.
 
 **Approve dialog:** when Claude Code asks for permission while its window isn't
 focused, a dialog shows the full request with **Allow** and **Deny**. **Go to
-agent** hands the prompt back to its terminal.
+agent** jumps there. Claude asks in its terminal too, so you can answer in either
+place, for example over SSH.
 
 ![The approve dialog, with Deny and Allow](images/dialog.png)
 

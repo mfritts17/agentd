@@ -2,8 +2,8 @@
 -- Approve dialog (layer): like a polkit agent, it shows a permission prompt an
 -- agent is waiting on while its window isn't focused - which agent, which tool,
 -- the full request - and answers it with Allow or Deny, or Go to agent jumps to
--- it, which hands the prompt back to its terminal. Several waiting prompts come
--- one at a time, longest waiting first. The service shows and hides this layer.
+-- it, to answer in its terminal. Several waiting prompts come one at a time,
+-- longest waiting first. The service shows and hides this layer.
 
 local shared = require("./shared.luau")
 

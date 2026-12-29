@@ -34,7 +34,7 @@ plugin API 56 or newer. [Install](#install) and [Setup](#setup) have the details
   in last; those in one repository, worktrees included, are grouped.
 - **Approve dialog:** when Claude Code asks for permission and you're in another
   window, a dialog shows the full request with **Allow** and **Deny**. It works
-  with any terminal. **Go to agent** hands the prompt back to its terminal.
+  with any terminal. **Go to agent** jumps there to answer in its terminal.
 - **Notifications** when an agent needs you or finishes while you're elsewhere.
   Click one to jump there. niri also marks the window urgent.
 - **Interrupt and reply** from the panel, for agents in tmux, kitty or wezterm.
@@ -209,13 +209,13 @@ are used only when a session runs inside them):
 - **`agentd focus <id>`** selects the session's tmux pane or kitty/wezterm tab,
   then focuses its window over niri's IPC socket.
 
-How the approve dialog works: Claude Code's `PermissionRequest` hook runs
-before it shows its own prompt. When `agentd watch` is running (so Noctalia can
-show the dialog) and the agent's window isn't focused, `agentd hook` marks the
-session as asking and waits for `agentd decide <id> allow|deny`, then hands
-Claude the answer. It stops waiting when you focus the window, when the session
-moves on, or after 590 s, and Claude shows its terminal prompt as usual. With
-Noctalia not running, or the window focused, it doesn't wait at all.
+How the approve dialog works: Claude Code asks in its terminal and runs its
+`PermissionRequest` hook at the same time, and takes whichever answers first.
+When `agentd watch` is running (so Noctalia can show the dialog) and the agent's
+window isn't focused, `agentd hook` marks the session as asking, waits for
+`agentd decide <id> allow|deny`, and hands Claude the answer. It stops waiting
+when you answer in the terminal, when you focus the window, or after 590 s. So
+the terminal always works too, for example over SSH.
 
 | Status | Claude Code | Gemini CLI | Codex |
 | --- | --- | --- | --- |
