@@ -106,7 +106,7 @@ pub fn cmd_hook(agent: &str) {
             }
         }
         "Stop" => {
-            s.set_status("done");
+            s.set_status("idle");
             let mut last = truncate(str_of(&v, "last_assistant_message"), 90);
             if last.is_empty() {
                 last = truncate(str_of(&v, "prompt_response"), 90);
@@ -128,7 +128,7 @@ pub fn cmd_hook(agent: &str) {
 }
 
 /// `agentd codex-notify <json>`: Codex's `notify` program. Codex only reports
-/// finished turns, so its sessions go straight to "done".
+/// finished turns, so its sessions are always "idle".
 pub fn cmd_codex_notify(arg: Option<&str>) {
     let Some(v) = arg.and_then(|a| serde_json::from_str::<Value>(a).ok()) else { return };
     if str_of(&v, "type") != "agent-turn-complete" {
@@ -141,7 +141,7 @@ pub fn cmd_codex_notify(arg: Option<&str>) {
         s.prompt = truncate(last.as_str().unwrap_or(""), 120);
     }
     let last = truncate(str_of(&v, "last-assistant-message"), 90);
-    s.set_status("done");
+    s.set_status("idle");
     s.detail = if last.is_empty() { "Finished".into() } else { last };
     s.updated = now();
     let _ = save(&s);
@@ -151,7 +151,7 @@ pub fn cmd_codex_notify(arg: Option<&str>) {
 pub fn cmd_report(args: &[String]) -> ExitCode {
     let (Some(agent), Some(id), Some(status)) = (flag(args, "--agent"), flag(args, "--id"), flag(args, "--status"))
     else {
-        eprintln!("usage: agentd report --agent NAME --id ID --status blocked|done|working|idle|end [--detail TEXT] [--prompt TEXT] [--cwd DIR] [--pid PID]");
+        eprintln!("usage: agentd report --agent NAME --id ID --status blocked|working|idle|end [--detail TEXT] [--prompt TEXT] [--cwd DIR] [--pid PID]");
         return ExitCode::from(2);
     };
     if status == "end" {

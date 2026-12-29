@@ -26,7 +26,7 @@ local function publishError(message)
     available = false,
     error = message,
     sessions = {},
-    counts = { blocked = 0, done = 0, working = 0, idle = 0 },
+    counts = { blocked = 0, working = 0, idle = 0 },
     total = 0,
   })
 end
@@ -57,7 +57,7 @@ local function notifyTransitions(snapshot)
     if primed and notify and before ~= s.status and not s.focused then
       if s.status == "blocked" and not shared.asking(s) then
         notifyAbout("Agent needs you", s)
-      elseif s.status == "done" and before == "working" then
+      elseif s.status == "idle" and before == "working" and s.detail ~= "Interrupted" then
         notifyAbout("Agent finished", s)
       end
     end
@@ -106,18 +106,15 @@ local function start()
   end
 end
 
--- Sessions that want you, longest waiting first: needs you, then done.
+-- Sessions that need you, longest waiting first.
 local function attention(sessions)
   local list = {}
   for _, s in ipairs(sessions) do
-    if s.status == "blocked" or s.status == "done" then
+    if s.status == "blocked" then
       table.insert(list, s)
     end
   end
   table.sort(list, function(a, b)
-    if a.status ~= b.status then
-      return a.status == "blocked"
-    end
     return (tonumber(a.since) or 0) < (tonumber(b.since) or 0)
   end)
   return list
@@ -140,8 +137,8 @@ end
 -- `noctalia msg plugin marcf/agents:service all <event> [id]`
 --   allow|deny [command]       answer the request in the approve dialog, or run
 --                              the command when none is open
---   focus-attention            jump to the session waiting longest (needs you, then
---                              done); again while on one jumps to the next
+--   focus-attention            jump to the session that needs you longest; again
+--                              while on one jumps to the next
 --   focus|interrupt|stop <id>
 function onIpc(event, payload)
   if event == "focus-attention" then

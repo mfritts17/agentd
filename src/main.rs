@@ -9,8 +9,7 @@
 //! plugin reads it), and `agentd focus` jumps to a session's window, selecting
 //! its tmux pane or kitty/wezterm tab first.
 //!
-//! Statuses (herdr-style): blocked (needs you) > done (finished, not yet seen)
-//! > working > idle. A "done" session turns idle once its window is focused.
+//! Statuses: blocked (needs you) > working > idle (finished, or not started).
 
 mod adapters;
 mod approve;

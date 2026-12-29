@@ -129,7 +129,7 @@ local function card(s, now)
     ui.label({ text = shared.facts(s, now), color = "on_surface_variant", fontSize = 10, flexGrow = 1, maxLines = 1 }),
     actions(s),
   }))
-  if type(s.mux) == "table" and (s.status == "done" or s.status == "idle") then
+  if type(s.mux) == "table" and s.status == "idle" then
     table.insert(lines, replyBox(s))
   end
   return ui.column({
@@ -170,9 +170,8 @@ render = function()
   end
 
   local summary = string.format(
-    "%d needs you · %d done · %d working · %d idle",
+    "%d needs you · %d working · %d idle",
     counts.blocked or 0,
-    counts.done or 0,
     counts.working or 0,
     counts.idle or 0
   )

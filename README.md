@@ -36,8 +36,6 @@ anything else.
 - **Urgent windows:** when an agent needs you, agentd rings its terminal's
   bell, so niri marks the window urgent and Noctalia's workspace indicator
   lights up the workspace it's on.
-- **Done → idle once seen:** a finished agent stays highlighted until you focus
-  its window.
 
 ## How it works
 
@@ -81,8 +79,7 @@ Noctalia not running, or the window focused, it doesn't wait at all.
 | --- | --- | --- | --- |
 | `working` | `UserPromptSubmit`, `PreToolUse`, `PostToolUse` | `BeforeAgent`, `BeforeTool`, `AfterTool` | not reported |
 | `blocked` (needs you) | `PermissionRequest`, permission/elicitation `Notification` | `ToolPermission` `Notification` | not reported |
-| `done` | `Stop` | `AfterAgent` | `agent-turn-complete` |
-| `idle` | `SessionStart`, `done` and you focused its window, or you pressed Esc (read from the transcript) | `SessionStart`, or `done` and you focused its window | same |
+| `idle` | `Stop`, `SessionStart`, or you pressed Esc (read from the transcript) | `AfterAgent`, `SessionStart` | `agent-turn-complete` |
 | removed | `SessionEnd`, or the process is gone | same | process gone |
 
 ## Install
@@ -189,9 +186,9 @@ agentd stop <id>           # end the session (SIGTERM)
 Mod+A { spawn "noctalia" "msg" "plugin" "marcf/agents:service" "all" "focus-attention"; }
 ```
 
-This focuses the session that has waited longest: one that needs you first,
-then one that finished. Pressing it again while on one moves to the next. The
-service also takes `focus`, `interrupt` and `stop` with a session id.
+This focuses the session that has needed you longest. Pressing it again while on
+one moves to the next. The service also takes `focus`, `interrupt` and `stop`
+with a session id.
 
 To answer the approve dialog from the keyboard:
 

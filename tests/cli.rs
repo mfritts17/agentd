@@ -81,7 +81,7 @@ fn claude_hooks_drive_status_and_detail() {
 
     hook("Stop", json!({"last_assistant_message": "Build fixed.\nDetails follow."}));
     let s = env.session("c1");
-    assert_eq!((s["status"].as_str(), s["detail"].as_str()), (Some("done"), Some("Build fixed.")));
+    assert_eq!((s["status"].as_str(), s["detail"].as_str()), (Some("idle"), Some("Build fixed.")));
 
     hook("SessionEnd", json!({}));
     assert_eq!(env.snapshot()["total"], 0);
@@ -167,16 +167,16 @@ fn gemini_events_map_onto_claude_statuses() {
     let s = env.session("g1");
     assert_eq!((s["agent"].as_str(), s["status"].as_str(), s["detail"].as_str()), (Some("gemini"), Some("working"), Some("read_file: b.rs")));
     env.hook("gemini", json!({"session_id": "g1", "hook_event_name": "AfterAgent", "prompt_response": "ok"}));
-    assert_eq!(env.session("g1")["status"], "done");
+    assert_eq!(env.session("g1")["status"], "idle");
 }
 
 #[test]
-fn codex_turn_complete_is_done() {
+fn codex_turn_complete_is_idle() {
     let env = Env::new("codex");
     let event = json!({"type": "agent-turn-complete", "thread-id": "x1", "cwd": "/src/api", "input-messages": ["a", "add tests"], "last-assistant-message": "Added."});
     env.run(&["codex-notify", &event.to_string()], "");
     let s = env.session("x1");
-    assert_eq!((s["status"].as_str(), s["prompt"].as_str(), s["detail"].as_str()), (Some("done"), Some("add tests"), Some("Added.")));
+    assert_eq!((s["status"].as_str(), s["prompt"].as_str(), s["detail"].as_str()), (Some("idle"), Some("add tests"), Some("Added.")));
 }
 
 #[test]

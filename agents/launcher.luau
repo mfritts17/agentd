@@ -8,7 +8,6 @@ local shared = require("./shared.luau")
 -- fill less of the slot than the panel's (bell, circle-check, ...)
 local GLYPH = {
   blocked = "exclamation-mark",
-  done = "check",
   working = "dots",
   idle = "minus",
 }

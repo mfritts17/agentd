@@ -1,6 +1,6 @@
 --!nonstrict
 -- Bar widget: robot glyph tinted by the most urgent status, one dot per session,
--- and a count of sessions that want attention (needs you + done).
+-- and a count of sessions that need you.
 
 local shared = require("./shared.luau")
 
@@ -53,7 +53,7 @@ local function render()
     table.insert(children, (vertical and ui.column or ui.row)({ gap = 3, align = "center" }, dots))
   end
 
-  local attention = (counts.blocked or 0) + (counts.done or 0)
+  local attention = counts.blocked or 0
   if attention > 0 then
     table.insert(children, ui.label({ text = tostring(attention), color = glyphColor, fontWeight = "bold" }))
   end

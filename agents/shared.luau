@@ -5,7 +5,6 @@ local M = {}
 
 M.STATUS = {
   blocked = { label = "Needs you", color = "error", glyph = "bell-ringing" },
-  done = { label = "Done", color = "tertiary", glyph = "circle-check" },
   working = { label = "Working", color = "primary", glyph = "loader-2" },
   idle = { label = "Idle", color = "on_surface_variant", glyph = "player-pause" },
 }

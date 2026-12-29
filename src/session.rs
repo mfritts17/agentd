@@ -8,7 +8,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-pub const STATUSES: &[&str] = &["blocked", "done", "working", "idle"];
+pub const STATUSES: &[&str] = &["blocked", "working", "idle"];
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug, Default)]
 pub struct Session {

@@ -20,7 +20,7 @@ license = "MIT"
 dependencies = ["agentd"]
 tags = ["bar", "panel", "service", "launcher", "ai", "development"]
 icon = "robot"
-description = "Status of running coding agents: who needs you, who is done, who is working. Click to jump to its window."
+description = "Status of running coding agents: who needs you, who is working, who is idle. Click to jump to its window."
 
 [[setting]]
 key = "agentd_command"

@@ -4,7 +4,7 @@ use crate::fail;
 use crate::mux::{mux_key, mux_select, mux_text, Mux};
 use crate::niri::{niri_focus, niri_windows};
 use crate::procfs::{alive, ancestors, run};
-use crate::watch::{collect, find_session, mark_idle, snapshot_json, Ctx};
+use crate::watch::{collect, find_session, snapshot_json, Ctx};
 use std::process::ExitCode;
 use std::time::Duration;
 
@@ -12,7 +12,7 @@ const ESC: u8 = 0x1b;
 const ENTER: u8 = 0x0d;
 
 pub fn cmd_list(as_json: bool) {
-    let sessions = collect(&mut Ctx::default(), false);
+    let sessions = collect(&mut Ctx::default());
     if as_json {
         println!("{}", snapshot_json(&sessions));
         return;
@@ -33,7 +33,7 @@ pub fn cmd_list(as_json: bool) {
 }
 
 pub fn cmd_focus(id: &str) -> ExitCode {
-    let Some(mut s) = find_session(id) else { return fail(format!("no session {id}")) };
+    let Some(s) = find_session(id) else { return fail(format!("no session {id}")) };
     let root = mux_select(&s);
     let wins = niri_windows();
     let Some(w) = ancestors(root).iter().find_map(|p| wins.get(p)).map(|w| w[0].id) else {
@@ -41,9 +41,6 @@ pub fn cmd_focus(id: &str) -> ExitCode {
     };
     if !niri_focus(w) {
         return fail(format!("niri refused to focus window {w}"));
-    }
-    if s.status == "done" {
-        mark_idle(&mut s, None);
     }
     ExitCode::SUCCESS
 }

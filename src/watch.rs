@@ -65,8 +65,7 @@ fn stored(ctx: &mut Ctx) -> &[Session] {
 }
 
 /// Live sessions (dead ones are pruned) with mux, window, transcript and git info.
-/// With `mark_seen`, a "done" session whose window is focused becomes idle.
-pub fn collect(ctx: &mut Ctx, mark_seen: bool) -> Vec<Session> {
+pub fn collect(ctx: &mut Ctx) -> Vec<Session> {
     let mut out = vec![];
     for s in stored(ctx) {
         if alive(s.pid, s.pid_start) {
@@ -96,12 +95,9 @@ pub fn collect(ctx: &mut Ctx, mark_seen: bool) -> Vec<Session> {
                     s.model = u.model;
                     // Esc fires no hook; the transcript records it after our last update
                     if u.interrupted && matches!(s.status.as_str(), "working" | "blocked") && u.mtime_ms > s.saved_ms {
-                        mark_idle(s, Some("Interrupted"));
+                        mark_interrupted(s);
                     }
                 }
-            }
-            if mark_seen && s.status == "done" && s.focused {
-                mark_idle(s, None);
             }
             // a hook Claude cancelled (answered in the terminal) leaves its pid behind
             if s.asking_pid != 0 && !(s.status == "blocked" && alive(s.asking_pid, 0)) {
@@ -119,7 +115,7 @@ pub fn collect(ctx: &mut Ctx, mark_seen: bool) -> Vec<Session> {
 }
 
 /// -> idle, re-reading first so an adapter write that just landed wins.
-pub fn mark_idle(s: &mut Session, detail: Option<&str>) {
+fn mark_interrupted(s: &mut Session) {
     let Some(path) = session_path(&s.id) else { return };
     let _lock = lock();
     let Some(mut cur) = load(&path) else { return };
@@ -128,9 +124,7 @@ pub fn mark_idle(s: &mut Session, detail: Option<&str>) {
     }
     for t in [&mut cur, &mut *s] {
         t.set_status("idle");
-        if let Some(d) = detail {
-            t.detail = d.to_string();
-        }
+        t.detail = "Interrupted".into();
     }
     let _ = save(&cur);
 }
@@ -141,7 +135,6 @@ pub fn snapshot_json(sessions: &[Session]) -> Value {
         "sessions": sessions,
         "counts": {
             "blocked": count("blocked"),
-            "done": count("done"),
             "working": count("working"),
             "idle": count("idle"),
         },
@@ -151,7 +144,7 @@ pub fn snapshot_json(sessions: &[Session]) -> Value {
 }
 
 pub fn find_session(id: &str) -> Option<Session> {
-    collect(&mut Ctx::default(), false).into_iter().find(|s| s.id == id || s.id.starts_with(id))
+    collect(&mut Ctx::default()).into_iter().find(|s| s.id == id || s.id.starts_with(id))
 }
 
 /// Ring the terminal bell on the agent's tty. An unfocused terminal turns the
@@ -181,7 +174,7 @@ pub fn cmd_watch(interval_ms: u64, bell: bool) -> ExitCode {
     let mut previous: Option<HashMap<String, String>> = None;
     let mut focused: Option<Vec<String>> = None;
     loop {
-        let sessions = collect(&mut ctx, true);
+        let sessions = collect(&mut ctx);
         let now_focused: Vec<String> = sessions.iter().filter(|s| s.focused).map(|s| s.id.clone()).collect();
         if focused.as_ref() != Some(&now_focused) {
             approve::publish(&now_focused.iter().map(String::as_str).collect::<Vec<_>>());

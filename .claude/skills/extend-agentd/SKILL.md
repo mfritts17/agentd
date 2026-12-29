@@ -43,7 +43,7 @@ branch; `install.rs`; `procfs.rs` /proc and `run()` / `output()`.
   it that way: new data means a new field in the snapshot, not new shell calls
   in Luau.
 - **The snapshot is the contract.** `snapshot_json()` emits
-  `{sessions, counts{blocked,done,working,idle}, total, now}`; each
+  `{sessions, counts{blocked,working,idle}, total, now}`; each
   session is the `Session` struct. Persisted fields: `id, agent, pid,
   pid_start, cwd, project, status, detail, prompt, started, updated, since,
   worked, waited, transcript, asking_pid, request` (`asking_pid` is the hook
@@ -52,7 +52,7 @@ branch; `install.rs`; `procfs.rs` /proc and `run()` / `output()`.
   (`saved_ms`, the file's mtime, is never serialized). Adding a field: `#[serde(default)]`
   (old state files must still parse); if it's derived, clear it in `save()`;
   read it in Luau defensively (`s.field ~= nil and s.field ~= ""`).
-- **Statuses** are exactly `blocked | done | working | idle` (`STATUSES` in
+- **Statuses** are exactly `blocked | working | idle` (`STATUSES` in
   Rust, whose order is the priority; `shared.STATUS` in Luau). A
   new status goes in all of them plus `counts` in `snapshot_json()`. Change
   status only through `Session::set_status()` - it maintains `since` and adds
@@ -72,8 +72,8 @@ branch; `install.rs`; `procfs.rs` /proc and `run()` / `output()`.
    `runAsync` as argv tables via `shared.run()`, never into `sh -c` strings.
 3. **State writes are atomic** (`save()`: tmp file + rename) and every
    load-modify-save holds `lock()` (flock on the state dir), so parallel hooks
-   don't overwrite each other. `watch` may rewrite a file (done → idle, or
-   interrupted → idle, in `mark_idle()`); it re-reads first and only writes if
+   don't overwrite each other. `watch` may rewrite a file (interrupted →
+   idle, in `mark_interrupted()`); it re-reads first and only writes if
    `status` and `updated` are unchanged, so an adapter write that just landed
    wins. Keep that compare-before-write pattern for any watch-side mutation.
 4. **`watch` stays cheap and exits when stdout closes.** It wakes on niri
@@ -197,7 +197,7 @@ homes, and never `rm -rf` a variable you reassigned (like `HOME`).
    $A codex-notify '{"type":"agent-turn-complete","thread-id":"x1","cwd":"/tmp","input-messages":["hi"],"last-assistant-message":"ok"}'
    sleep 300 & $A report --agent test --id r1 --status working --pid $!
    $A list --json
-   timeout 2 $A watch 300   # done -> idle if this terminal's window is focused
+   timeout 2 $A watch 300
    $A stop r1; echo '{"session_id":"t1","hook_event_name":"SessionEnd"}' | $A hook; $A list
    ```
 
