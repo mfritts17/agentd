@@ -2,8 +2,8 @@
 -- Approve dialog (layer): like a polkit agent, it shows a permission prompt an
 -- agent is waiting on while its window isn't focused - which agent, which tool,
 -- the full request - and answers it with Allow or Deny, or Go to agent jumps to
--- it, which hands the prompt back to its terminal. Several waiting prompts come one
--- at a time, longest waiting first. The service shows and hides this layer.
+-- it, which hands the prompt back to its terminal. Several waiting prompts come
+-- one at a time, longest waiting first. The service shows and hides this layer.
 
 local shared = require("./shared.luau")
 
@@ -13,7 +13,7 @@ local render
 
 -- "Permission: Bash: rm -rf target" -> "Bash"
 local function toolName(s)
-  return (s.detail or ""):match("^Permission: ([^:]+)") or "a tool"
+  return (s.detail or ""):match("^Permission: ([^:]+)") or noctalia.tr("dialog.a_tool")
 end
 
 render = function()
@@ -26,7 +26,7 @@ render = function()
   local agent = (s.agent or "agent"):gsub("^%l", string.upper)
   local place = { shared.fullName(s) }
   if #waiting > 1 then
-    table.insert(place, "1 of " .. tostring(#waiting))
+    table.insert(place, noctalia.tr("dialog.queue", { count = #waiting }))
   end
 
   -- the layer is sized before text wraps, so labels that can wrap need maxWidth
@@ -42,7 +42,7 @@ render = function()
     ui.row({ gap = 10, align = "center" }, {
       ui.glyph({ name = "shield-lock", size = 22, color = "primary" }),
       ui.column({ gap = 2, flexGrow = 1 }, {
-        ui.label({ text = agent .. " wants to use " .. toolName(s), fontWeight = "bold", fontSize = 15, maxLines = 1 }),
+        ui.label({ text = noctalia.tr("dialog.title", { agent = agent, tool = toolName(s) }), fontWeight = "bold", fontSize = 15, maxLines = 1 }),
         ui.label({ text = table.concat(place, " · "), color = "on_surface_variant", fontSize = 11, maxLines = 1 }),
       }),
     }),
@@ -58,19 +58,19 @@ render = function()
     }) or ui.spacer({ height = 0 }),
     ui.row({ gap = 8, align = "center" }, {
       ui.button({
-        text = "Go to agent",
+        text = noctalia.tr("dialog.go_to"),
         glyph = "external-link",
         variant = "ghost",
-        tooltip = "Jump to the agent and answer in its terminal",
+        tooltip = noctalia.tr("dialog.go_to_hint"),
         onClick = function()
           shared.focus(s.id)
         end,
       }),
       ui.button({
-        text = copiedPid == s.asking_pid and "Copied" or "Copy",
+        text = copiedPid == s.asking_pid and noctalia.tr("dialog.copied") or noctalia.tr("dialog.copy"),
         glyph = "copy",
         variant = "ghost",
-        tooltip = "Copy the request; it stays open",
+        tooltip = noctalia.tr("dialog.copy_hint"),
         onClick = function()
           if noctalia.copyToClipboard(shared.request(s), "text/plain") then
             copiedPid = s.asking_pid
@@ -80,7 +80,7 @@ render = function()
       }),
       ui.spacer({ flexGrow = 1 }),
       ui.button({
-        text = "Deny",
+        text = noctalia.tr("deny"),
         glyph = "x",
         variant = "outline",
         onClick = function()
@@ -88,7 +88,7 @@ render = function()
         end,
       }),
       ui.button({
-        text = "Allow",
+        text = noctalia.tr("allow"),
         glyph = "check",
         variant = "primary",
         onClick = function()

@@ -4,8 +4,9 @@
 -- Runs `agentd watch`, which prints one JSON snapshot per line on every change
 -- (plus a heartbeat every 5 s), and republishes it as "agents.state". If the
 -- stream goes quiet (agentd missing, crashed, rebuilt - watch exits when its
--- binary is replaced - or noctalia lost the pipe) it is restarted. Clicking
--- a notification jumps to its agent; permission prompts waiting on an answer open the approve dialog instead.
+-- binary is replaced - or noctalia lost the pipe) it is restarted. Clicking a
+-- notification jumps to its agent; permission prompts waiting on an answer open
+-- the approve dialog instead.
 
 local shared = require("./shared.luau")
 
@@ -31,7 +32,7 @@ local function publishError(message)
 end
 
 local function errorToast(message)
-  noctalia.notifyError("Agents", message)
+  noctalia.notifyError(noctalia.tr("title"), message)
 end
 
 -- Clicking a notification jumps to the agent (context is its id).
@@ -39,9 +40,9 @@ function onNotifyAction(_action, context)
   shared.focus(context)
 end
 
-local function notifyAbout(title, s)
-  noctalia.notify(title .. ": " .. shared.fullName(s), s.detail or "", {
-    actions = { { id = "default", label = "Show" } },
+local function notifyAbout(key, s)
+  noctalia.notify(noctalia.tr(key, { agent = shared.fullName(s) }), s.detail or "", {
+    actions = { { id = "default", label = noctalia.tr("notify.show") } },
     onAction = "onNotifyAction",
     context = s.id,
   })
@@ -55,9 +56,9 @@ local function notifyTransitions(snapshot)
     local before = previous[s.id]
     if primed and notify and before ~= s.status and not s.focused then
       if s.status == "blocked" and not shared.asking(s) then
-        notifyAbout("Agent needs you", s)
+        notifyAbout("notify.needs_you", s)
       elseif s.status == "idle" and before == "working" and s.detail ~= "Interrupted" then
-        notifyAbout("Agent finished", s)
+        notifyAbout("notify.finished", s)
       end
     end
   end
@@ -108,13 +109,13 @@ local function start()
   startedMs = noctalia.nowMs()
   local cmd = shared.command()
   if not cmd:find("/") and not noctalia.commandExists(cmd) then
-    publishError("agentd not found on PATH")
+    publishError(noctalia.tr("error.not_found"))
     return
   end
   local bell = noctalia.getConfig("urgent_bell") ~= false and " --bell" or ""
   -- exec so the shell does not linger between noctalia and agentd
   if not noctalia.runStream("exec " .. shared.shellQuote(cmd) .. " watch 400" .. bell, onLine) then
-    publishError("could not start agentd")
+    publishError(noctalia.tr("error.not_started"))
   end
 end
 

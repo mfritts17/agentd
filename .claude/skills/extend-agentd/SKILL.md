@@ -41,6 +41,9 @@ branch; `install.rs`; `procfs.rs` /proc and `run()` / `output()`.
   The Luau side only renders the snapshot and runs `agentd <subcommand>`. Keep
   it that way: new data means a new field in the snapshot, not new shell calls
   in Luau.
+- **On-screen text** lives in `agents/translations/en.json`, read with
+  `noctalia.tr()`. New ids, settings and IPC events go in `agents/README.md` too:
+  the community plugin repo checks them.
 - **The snapshot is the contract.** `snapshot_json()` emits
   `{sessions, counts{blocked,working,idle}, total, now}`; each
   session is the `Session` struct. Persisted fields: `id, agent, pid,

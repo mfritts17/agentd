@@ -4,9 +4,9 @@
 local M = {}
 
 M.STATUS = {
-  blocked = { label = "Needs you", color = "error", glyph = "bell-ringing" },
-  working = { label = "Working", color = "primary", glyph = "loader-2" },
-  idle = { label = "Idle", color = "on_surface_variant", glyph = "player-pause" },
+  blocked = { color = "error" },
+  working = { color = "primary" },
+  idle = { color = "on_surface_variant" },
 }
 
 -- The agentd command: the plugin setting, else ~/.local/bin/agentd (the one
@@ -45,7 +45,7 @@ local function call(args, onError)
     if result == nil or result.exitCode ~= 0 then
       local why = result and noctalia.string.trim(result.stderr or "") or ""
       why = why:gsub("^agentd: ", "")
-      onError(why ~= "" and why or ("agentd " .. args[1] .. " failed"))
+      onError(why ~= "" and why or noctalia.tr("error.failed", { command = args[1] }))
     end
   end, 15000)
 end
@@ -93,11 +93,16 @@ function M.info(status)
   return M.STATUS[status] or M.STATUS.idle
 end
 
+-- "Needs you"
+function M.label(status)
+  return noctalia.tr("status." .. (M.STATUS[status] and status or "idle"))
+end
+
 function M.name(s)
   if type(s.project) == "string" and s.project ~= "" then
     return s.project
   end
-  return "agent"
+  return noctalia.tr("agent")
 end
 
 -- Its branch and project, or just the project outside git.
@@ -134,7 +139,7 @@ end
 function M.ago(updated, now)
   local secs = (tonumber(now) or os.time()) - (tonumber(updated) or 0)
   if secs < 60 then
-    return "now"
+    return noctalia.tr("time.now")
   end
   return M.duration(secs)
 end
@@ -143,7 +148,7 @@ end
 function M.when(s, now)
   now = now or os.time()
   if s.status == "working" and (tonumber(s.since) or 0) > 0 then
-    return "working " .. M.duration(now - s.since)
+    return noctalia.tr("time.working", { time = M.duration(now - s.since) })
   end
   return M.ago(s.updated, now)
 end
@@ -192,17 +197,17 @@ function M.facts(s, now)
     table.insert(parts, model)
   end
   if (tonumber(s.context_tokens) or 0) > 0 then
-    table.insert(parts, M.tokens(s.context_tokens) .. " ctx")
+    table.insert(parts, noctalia.tr("context", { tokens = M.tokens(s.context_tokens) }))
   end
   if type(s.mux) == "table" and s.mux.kind then
     table.insert(parts, s.mux.kind)
   end
   local worked, waited = spent(s, "working", s.worked, now), spent(s, "blocked", s.waited, now)
   if worked >= 60 then
-    table.insert(parts, "worked " .. M.duration(worked))
+    table.insert(parts, noctalia.tr("time.worked", { time = M.duration(worked) }))
   end
   if waited >= 60 then
-    table.insert(parts, "waited " .. M.duration(waited))
+    table.insert(parts, noctalia.tr("time.waited", { time = M.duration(waited) }))
   end
   return table.concat(parts, " · ")
 end

@@ -1,5 +1,55 @@
 {
   "title": "Agents",
+  "agent": "agent",
+  "empty": "No agents running",
+  "allow": "Allow",
+  "deny": "Deny",
+  "context": "{tokens} ctx",
+  "status": {
+    "blocked": "Needs you",
+    "working": "Working",
+    "idle": "Idle"
+  },
+  "summary": {
+    "blocked": "{count} needs you",
+    "working": "{count} working",
+    "idle": "{count} idle"
+  },
+  "time": {
+    "now": "now",
+    "working": "working {time}",
+    "worked": "worked {time}",
+    "waited": "waited {time}"
+  },
+  "panel": {
+    "interrupt": "Interrupt",
+    "interrupt_hint": "Send Esc to the agent in {terminal}",
+    "end": "End this agent",
+    "end_confirm": "Click to end",
+    "reply": "Reply to {agent}…",
+    "no_window": "No niri window found for this agent"
+  },
+  "dialog": {
+    "title": "{agent} wants to use {tool}",
+    "a_tool": "a tool",
+    "queue": "1 of {count}",
+    "go_to": "Go to agent",
+    "go_to_hint": "Jump to the agent and answer in its terminal",
+    "copy": "Copy",
+    "copied": "Copied",
+    "copy_hint": "Copy the request; it stays open"
+  },
+  "notify": {
+    "needs_you": "Agent needs you: {agent}",
+    "finished": "Agent finished: {agent}",
+    "show": "Show"
+  },
+  "error": {
+    "not_found": "agentd not found on PATH",
+    "not_started": "could not start agentd",
+    "unavailable": "agentd unavailable",
+    "failed": "agentd {command} failed"
+  },
   "settings": {
     "agentd_command": {
       "label": "agentd command",

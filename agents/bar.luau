@@ -43,7 +43,7 @@ local function render()
       height = 9,
       radius = 5,
       fill = shared.info(s.status).color,
-      tooltip = shared.fullName(s) .. " · " .. shared.info(s.status).label,
+      tooltip = shared.fullName(s) .. " · " .. shared.label(s.status),
       onClick = function()
         shared.focus(id)
       end,
@@ -62,13 +62,13 @@ local function render()
 
   -- tooltip: one row per session
   if snap.available == false then
-    barWidget.setTooltip(snap.error or "agentd unavailable")
+    barWidget.setTooltip(snap.error or noctalia.tr("error.unavailable"))
   elseif #sessions == 0 then
-    barWidget.setTooltip("No agents running")
+    barWidget.setTooltip(noctalia.tr("empty"))
   else
     local rows = {}
     for _, s in ipairs(sessions) do
-      local value = shared.info(s.status).label .. " · " .. shared.when(s)
+      local value = shared.label(s.status) .. " · " .. shared.when(s)
       if s.detail ~= nil and s.detail ~= "" then
         value = value .. " · " .. s.detail
       end
