@@ -58,16 +58,17 @@ entry = "bar.luau"
   description_key = "settings.hide_when_empty.description"
   default = false
 
+# As wide as the launcher, pinned under the bar: it grows downward with its agents.
 [[panel]]
 id = "panel"
 entry = "panel.luau"
-width = 960
-height = 580
+width = 760
+height = "content"
+max_height = 620
 keyboard_focus = "exclusive" # so the arrow keys work as soon as it opens
 capture_keys = ["Up", "Down", "k", "j", "Return"]
-placement = "attached"
-position = "auto"
-open_near_click = true
+placement = "floating"
+position = "top_center"
 
 # Approve dialog: a permission prompt an agent waits on while its window isn't
 # focused, answered with Allow / Deny (like a polkit agent). The service shows

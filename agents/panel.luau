@@ -62,11 +62,11 @@ local function actions(s)
   end
   local armed = confirmStop == s.id
   table.insert(buttons, ui.button({
-    text = armed and "Click to end" or "End",
+    text = armed and "Click to end" or nil,
     glyph = "x",
     variant = armed and "destructive" or "ghost",
     controlSize = "sm",
-    tooltip = "End this session (SIGTERM)",
+    tooltip = "End this agent",
     onClick = function()
       if confirmStop == s.id then
         confirmStop = nil
@@ -125,26 +125,27 @@ local function card(s, now)
   if s.prompt ~= nil and s.prompt ~= "" then
     table.insert(lines, ui.label({ text = "› " .. s.prompt, color = "on_surface_variant", fontSize = 11, maxLines = 1 }))
   end
-  table.insert(lines, ui.row({ gap = 6, align = "center" }, {
-    ui.label({ text = shared.facts(s, now), color = "on_surface_variant", fontSize = 10, flexGrow = 1, maxLines = 1 }),
-    actions(s),
-  }))
+  local facts = shared.facts(s, now)
+  if facts ~= "" then
+    table.insert(lines, ui.label({ text = facts, color = "on_surface_variant", fontSize = 10, maxLines = 1 }))
+  end
   if type(s.mux) == "table" and s.status == "idle" then
     table.insert(lines, replyBox(s))
   end
-  return ui.column({
+  return ui.row({
     key = s.id,
-    gap = 4,
+    gap = 8,
+    align = "center",
     padding = 10,
     radius = 10,
-    fill = s.status == "blocked" and "error/0.12" or "surface_container",
-    border = isSelected and "primary" or s.focused and "primary/0.6" or nil,
-    borderWidth = isSelected and 2 or s.focused and 1 or nil,
+    fill = isSelected and "primary/0.1" or s.status == "blocked" and "error/0.12" or nil,
+    border = isSelected and "primary" or nil,
+    borderWidth = isSelected and 1 or nil,
     onClick = function()
       focus(s.id)
     end,
     tooltip = s.window_id == nil and "No niri window found for this session" or nil,
-  }, lines)
+  }, { ui.column({ gap = 4, flexGrow = 1 }, lines), actions(s) })
 end
 
 render = function()
@@ -176,7 +177,7 @@ render = function()
     counts.idle or 0
   )
 
-  panel.render(ui.column({ gap = 10, padding = 14 }, {
+  panel.render(ui.column({ gap = 10, padding = 14, flexGrow = 1 }, {
     ui.row({ gap = 8, align = "center" }, {
       ui.glyph({ name = "robot", size = 18, color = "primary" }),
       ui.label({ text = "Agents", fontWeight = "bold", fontSize = 15 }),
@@ -184,7 +185,7 @@ render = function()
       ui.label({ text = summary, color = "on_surface_variant", fontSize = 11 }),
     }),
     ui.separator({}),
-    ui.scroll({ gap = 8, flexGrow = 1, revealKey = selected }, body),
+    ui.scroll({ gap = 4, flexGrow = 1, revealKey = selected }, body),
   }))
 end
 
