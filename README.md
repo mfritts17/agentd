@@ -23,9 +23,9 @@ anything else.
   (`Bash: cargo test`, or `Permission: Bash: rm -rf target` when it asks), your
   last prompt, how long it has been working, its model and context size, and how
   long it has worked and waited on you in total. Click a card to jump to it, or
-  use Up / Down (or `k` / `j`) and Enter. A waiting permission
-  prompt shows its full request with **Allow** / **Deny** (or `a` / `d` on the
-  selected card). You can also **Interrupt** an agent (sends Esc), type a
+  use Up / Down (or `k` / `j`) and Enter. A waiting permission prompt shows
+  its full request with **Allow** / **Deny** (or `a` / `d` on the selected
+  card). You can also **Interrupt** an agent (sends Esc), type a
   **reply** into it, or **End** it. Interrupt and reply need tmux, kitty or
   wezterm.
 - **Approve dialog:** when Claude Code asks for permission and you aren't
@@ -33,7 +33,8 @@ anything else.
   which agent, which tool, the full command, and **Allow** / **Deny**, which
   answer the prompt directly (any terminal). **Go to agent** jumps to it
   instead; focusing its window hands the prompt back to its terminal. Several
-  waiting prompts come one at a time, longest waiting first.
+  waiting prompts come one at a time, longest waiting first. It stays away while
+  the panel is open, which shows the same requests.
 - **Notifications** when an agent asks for permission or finishes, unless
   you're already looking at it. Click one to jump to the agent. Permission
   prompts get the approve dialog instead.
@@ -201,6 +202,8 @@ To answer the approve dialog from the keyboard:
 Mod+Return repeat=false { spawn-sh "noctalia msg plugin marcf/agents:service all allow 'niri msg action spawn -- alacritty' || alacritty"; }
 Mod+Escape repeat=false allow-inhibiting=false { spawn-sh "noctalia msg plugin marcf/agents:service all deny 'niri msg action toggle-keyboard-shortcuts-inhibit' || niri msg action toggle-keyboard-shortcuts-inhibit"; }
 ```
+
+With the panel open they answer its selected card instead.
 
 The optional command after `allow` / `deny` runs when no dialog is open, so the
 keys keep their usual job (here a terminal, and niri's shortcut-inhibit toggle);

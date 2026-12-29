@@ -11,6 +11,7 @@ local selected = nil -- session id the keyboard is on
 local order = {} -- session ids as shown, top to bottom
 local confirmStop = nil -- session id armed for "End"
 local replies = {} -- session id -> reply draft
+local isOpen = false
 local askedAt = {} -- session id -> { pid, ms } of its waiting request, when first seen
 local typing = nil -- session id whose reply Enter sends
 local errorText = nil
@@ -224,6 +225,13 @@ noctalia.state.watch("agents.state", function(value)
   render()
 end)
 
+-- the allow / deny keybinds, which the service hands over while we are open
+noctalia.state.watch("agents.panelAnswer", function(value)
+  if isOpen and value ~= nil then
+    decideSelected(value.decision)
+  end
+end)
+
 -- second ticks keep the "working 3m" timers live while the panel is open
 function update()
   render()
@@ -259,6 +267,8 @@ function onKey(chord, pressed, repeated)
 end
 
 function onOpen()
+  isOpen = true
+  noctalia.state.set("agents.panelOpen", true)
   snapshot = noctalia.state.get("agents.state")
   confirmStop = nil
   askedAt = {}
@@ -272,6 +282,8 @@ function onOpen()
 end
 
 function onClose()
+  isOpen = false
+  noctalia.state.set("agents.panelOpen", false)
   panel.setWantsSecondTicks(false)
 end
 

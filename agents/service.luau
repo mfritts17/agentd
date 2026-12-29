@@ -16,6 +16,7 @@ local startedMs = 0
 local previous = {} -- session id -> status, for transition notifications
 local primed = false
 local dialogShown = false
+local panelOpen = false
 local requestPid = nil -- asking_pid of the request in the approve dialog
 local requestMs = 0 -- when it appeared there
 
@@ -64,6 +65,27 @@ local function notifyTransitions(snapshot)
   primed = true
 end
 
+-- Shown while a request waits, except over the panel, which has it too.
+local function updateDialog()
+  local snap = noctalia.state.get("agents.state")
+  local show = not panelOpen and shared.askingSessions(snap and snap.sessions)[1] ~= nil
+  if show == dialogShown then
+    return
+  end
+  dialogShown = show
+  if show then
+    requestMs = noctalia.nowMs()
+    noctalia.layer.show("approve")
+  else
+    noctalia.layer.hide("approve")
+  end
+end
+
+noctalia.state.watch("agents.panelOpen", function(value)
+  panelOpen = value == true
+  updateDialog()
+end)
+
 local function onLine(line)
   lastLineMs = noctalia.nowMs()
   local snapshot = noctalia.json.decode(line)
@@ -79,15 +101,7 @@ local function onLine(line)
     requestPid = pid
     requestMs = noctalia.nowMs()
   end
-  local asking = request ~= nil
-  if asking ~= dialogShown then
-    dialogShown = asking
-    if asking then
-      noctalia.layer.show("approve")
-    else
-      noctalia.layer.hide("approve")
-    end
-  end
+  updateDialog()
 end
 
 local function start()
@@ -118,8 +132,9 @@ local function attention(sessions)
   return list
 end
 
--- Answer the request in the approve dialog, for the allow / deny keybinds. With
--- no dialog open, run `otherwise`: what the key does the rest of the time.
+-- Answer the request in the approve dialog, or the panel's selected one while
+-- that is open, for the allow / deny keybinds. With nothing waiting, run
+-- `otherwise`: what the key does the rest of the time.
 local function answer(decision, otherwise)
   local snap = noctalia.state.get("agents.state")
   local request = shared.askingSessions(snap and snap.sessions)[1]
@@ -127,14 +142,16 @@ local function answer(decision, otherwise)
     if otherwise ~= nil and otherwise ~= "" then
       noctalia.runAsync(otherwise)
     end
+  elseif panelOpen then
+    noctalia.state.set("agents.panelAnswer", { decision = decision, ms = noctalia.nowMs() })
   elseif noctalia.nowMs() - requestMs >= shared.UNSEEN_MS then
     shared.decide(request.id, decision, errorToast)
   end
 end
 
 -- `noctalia msg plugin marcf/agents:service all <event> [id]`
---   allow|deny [command]       answer the request in the approve dialog, or run
---                              the command when none is open
+--   allow|deny [command]       answer the request in the approve dialog or the
+--                              open panel, or run the command when none waits
 --   focus-attention            jump to the session that needs you longest; again
 --                              while on one jumps to the next
 --   focus|interrupt|stop <id>
