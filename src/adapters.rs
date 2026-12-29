@@ -1,7 +1,7 @@
 //! Adapters: agent events in, session files out. They never fail or block.
 
 use crate::approve;
-use crate::session::{load_or_new, lock, now, save, session_path, set_cwd, str_of, truncate, STATUSES};
+use crate::session::{load_or_new, lock, now, remove, save, session_path, set_cwd, str_of, truncate, STATUSES};
 use crate::{fail, flag};
 use serde_json::Value;
 use std::fs;
@@ -60,7 +60,7 @@ pub fn cmd_hook(agent: &str) {
 
     if event == "SessionEnd" {
         if let Some(path) = session_path(id) {
-            let _ = fs::remove_file(path);
+            remove(&path);
         }
         return;
     }
@@ -159,7 +159,7 @@ pub fn cmd_report(args: &[String]) -> ExitCode {
     };
     if status == "end" {
         if let Some(path) = session_path(id) {
-            let _ = fs::remove_file(path);
+            remove(&path);
         }
         return ExitCode::SUCCESS;
     }

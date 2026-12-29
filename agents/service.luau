@@ -114,7 +114,7 @@ local function start()
   end
   local bell = noctalia.getConfig("urgent_bell") ~= false and " --bell" or ""
   -- exec so the shell does not linger between noctalia and agentd
-  if not noctalia.runStream("exec " .. shared.shellQuote(cmd) .. " watch 400" .. bell, onLine) then
+  if not noctalia.runStream("exec " .. shared.shellQuote(cmd) .. " watch 2000" .. bell, onLine) then
     publishError(noctalia.tr("error.not_started"))
   end
 end

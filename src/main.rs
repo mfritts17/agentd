@@ -77,7 +77,7 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         Some("watch") => {
-            let interval = rest.iter().find_map(|a| a.parse().ok()).unwrap_or(500u64).max(100);
+            let interval = rest.iter().find_map(|a| a.parse().ok()).unwrap_or(2000u64).max(100);
             watch::cmd_watch(interval, rest.iter().any(|a| a == "--bell"))
         }
         Some("focus") => id_cmd(commands::cmd_focus),

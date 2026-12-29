@@ -5,7 +5,9 @@ use crate::procfs::{base, find_agent_pid, proc_stat};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::fs;
+use std::os::unix::net::UnixDatagram;
 use std::path::{Path, PathBuf};
+use std::sync::mpsc::Sender;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub const STATUSES: &[&str] = &["blocked", "working", "idle"];
@@ -128,7 +130,43 @@ pub fn save(s: &Session) -> std::io::Result<()> {
     stored.branch.clear();
     stored.repo.clear();
     fs::write(&tmp, serde_json::to_vec(&stored)?)?;
-    fs::rename(tmp, path)
+    fs::rename(tmp, path)?;
+    notify();
+    Ok(())
+}
+
+/// End a session.
+pub fn remove(path: &Path) {
+    let _ = fs::remove_file(path);
+    notify();
+}
+
+/// Why `watch` woke up.
+#[derive(PartialEq)]
+pub enum Wake {
+    Sessions,
+    Windows,
+}
+
+fn wake_path() -> PathBuf {
+    state_dir().with_file_name("watch.sock")
+}
+
+/// Tell `watch` the session files changed. Never blocks: it polls them anyway.
+fn notify() {
+    let _ = UnixDatagram::unbound().and_then(|s| {
+        s.set_nonblocking(true)?;
+        s.send_to(&[0], wake_path())
+    });
+}
+
+/// Pass on `notify()` from other agentd processes, on a thread.
+pub fn listen(wake: Sender<Wake>) {
+    let path = wake_path();
+    let _ = fs::create_dir_all(state_dir());
+    let _ = fs::remove_file(&path);
+    let Ok(socket) = UnixDatagram::bind(path) else { return };
+    std::thread::spawn(move || while socket.recv(&mut [0]).is_ok() && wake.send(Wake::Sessions).is_ok() {});
 }
 
 /// Held across a load-modify-save, so parallel hooks of one session don't

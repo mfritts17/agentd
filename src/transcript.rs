@@ -8,7 +8,7 @@ use std::fs;
 use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
 use std::time::UNIX_EPOCH;
 
-#[derive(Clone, Default)]
+#[derive(Default)]
 pub struct Usage {
     pub tokens: u64,
     pub model: String,
@@ -18,7 +18,17 @@ pub struct Usage {
     pub mtime_ms: u64,
 }
 
-pub type UsageCache = HashMap<String, ((u64, u64), Usage)>;
+/// A transcript as far as it has been read; it only ever grows, so later reads
+/// take just the new lines.
+#[derive(Default)]
+pub struct Reading {
+    /// (length, mtime) at the last read
+    seen: (u64, u64),
+    offset: u64,
+    usage: Usage,
+}
+
+pub type UsageCache = HashMap<String, Reading>;
 
 fn text_of(v: &Value) -> &str {
     let content = v.pointer("/message/content");
@@ -44,49 +54,73 @@ fn first_prompt(path: &str) -> Option<String> {
     })
 }
 
+/// Read the whole lines from `offset` on, the newest last.
+fn read_from(path: &str, r: &mut Reading, offset: u64) -> Option<()> {
+    let mut f = fs::File::open(path).ok()?;
+    f.seek(SeekFrom::Start(offset)).ok()?;
+    r.offset = offset;
+    let mut f = BufReader::new(f);
+    let mut buf = Vec::new();
+    while f.read_until(b'\n', &mut buf).ok()? > 0 && buf.ends_with(b"\n") {
+        r.offset += buf.len() as u64;
+        read_line(&String::from_utf8_lossy(&buf), &mut r.usage);
+        buf.clear();
+    }
+    Some(())
+}
+
+/// Parses only the lines that matter: a tool result can hold megabytes of image.
+fn read_line(line: &str, usage: &mut Usage) {
+    let (user, assistant) = (line.contains("\"type\":\"user\""), line.contains("\"type\":\"assistant\""));
+    if !(user || assistant) || line.contains("\"isSidechain\":true") {
+        return;
+    }
+    if user && !assistant && !line.contains("[Request interrupted by user") {
+        usage.interrupted = false;
+        return;
+    }
+    let Ok(v) = serde_json::from_str::<Value>(line) else { return };
+    let kind = str_of(&v, "type");
+    if !matches!(kind, "user" | "assistant") {
+        return;
+    }
+    usage.interrupted = kind == "user" && is_interrupt(&v);
+    if let (true, Some(u)) = (kind == "assistant", v.pointer("/message/usage")) {
+        let n = |k: &str| u.get(k).and_then(Value::as_u64).unwrap_or(0);
+        usage.tokens = n("input_tokens") + n("cache_creation_input_tokens") + n("cache_read_input_tokens");
+        usage.model = v.pointer("/message/model").and_then(Value::as_str).unwrap_or("").to_string();
+    }
+}
+
 /// Context tokens and model of the last main-thread assistant turn, whether the
 /// last main-thread message is an interrupt, and the first prompt.
-pub fn transcript_usage(path: &str, cache: &mut UsageCache) -> Option<Usage> {
+pub fn transcript_usage<'a>(path: &str, cache: &'a mut UsageCache) -> Option<&'a Usage> {
     let meta = fs::metadata(path).ok()?;
     let mtime_ms = meta.modified().ok()?.duration_since(UNIX_EPOCH).ok()?.as_millis() as u64;
-    let key = (meta.len(), mtime_ms);
-    let known = match cache.get(path) {
-        Some((k, v)) if *k == key => return Some(v.clone()),
-        Some((_, v)) => v.clone(),
-        None => Usage::default(),
-    };
-    let mut f = fs::File::open(path).ok()?;
-    let tail = 512 * 1024;
-    f.seek(SeekFrom::Start(meta.len().saturating_sub(tail))).ok()?;
-    let mut buf = Vec::new();
-    f.read_to_end(&mut buf).ok()?;
-    let text = String::from_utf8_lossy(&buf);
-    // the tail can hold no assistant turn at all (images are long): keep the last one known
-    let mut usage = Usage { mtime_ms, interrupted: false, ..known };
-    if usage.first_prompt.is_empty() {
-        usage.first_prompt = first_prompt(path).unwrap_or_default();
+    let r = cache.entry(path.to_string()).or_default();
+    if r.seen == (meta.len(), mtime_ms) {
+        return Some(&r.usage);
     }
-    let mut newest = true;
-    for line in text.lines().rev() {
-        if !line.contains("\"type\":\"user\"") && !line.contains("\"type\":\"assistant\"") {
-            continue;
-        }
-        let Ok(v) = serde_json::from_str::<Value>(line) else { continue };
-        let kind = str_of(&v, "type");
-        if !matches!(kind, "user" | "assistant") || v.get("isSidechain").and_then(Value::as_bool) == Some(true) {
-            continue;
-        }
-        if newest {
-            usage.interrupted = kind == "user" && is_interrupt(&v);
-            newest = false;
-        }
-        if let (true, Some(u)) = (kind == "assistant", v.pointer("/message/usage")) {
-            let n = |k: &str| u.get(k).and_then(Value::as_u64).unwrap_or(0);
-            usage.tokens = n("input_tokens") + n("cache_creation_input_tokens") + n("cache_read_input_tokens");
-            usage.model = v.pointer("/message/model").and_then(Value::as_str).unwrap_or("").to_string();
-            break;
+    if meta.len() < r.offset {
+        *r = Reading::default();
+    }
+    if r.offset > 0 {
+        read_from(path, r, r.offset)?;
+    } else {
+        // the end is enough, unless it is all one long turn
+        let mut tail = 256 * 1024;
+        loop {
+            read_from(path, r, meta.len().saturating_sub(tail))?;
+            if !r.usage.model.is_empty() || tail >= meta.len() {
+                break;
+            }
+            tail *= 8;
         }
     }
-    cache.insert(path.to_string(), (key, usage.clone()));
-    Some(usage)
+    if r.usage.first_prompt.is_empty() {
+        r.usage.first_prompt = first_prompt(path).unwrap_or_default();
+    }
+    r.usage.mtime_ms = mtime_ms;
+    r.seen = (meta.len(), mtime_ms);
+    Some(&r.usage)
 }

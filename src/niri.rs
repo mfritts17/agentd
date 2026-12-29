@@ -1,5 +1,6 @@
 //! niri IPC: the window list, focusing a window, and the event stream.
 
+use crate::session::Wake;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
@@ -68,7 +69,7 @@ pub fn niri_focus(window: u64) -> bool {
 /// Follow niri's event stream on a thread. `wake` fires when a window opens,
 /// closes or changes focus, but not on title changes, which terminals emit
 /// constantly.
-pub fn follow(wake: Sender<()>) -> Followed {
+pub fn follow(wake: Sender<Wake>) -> Followed {
     let followed: Followed = Arc::new(Mutex::new(None));
     let shared = followed.clone();
     std::thread::spawn(move || {
@@ -76,12 +77,12 @@ pub fn follow(wake: Sender<()>) -> Followed {
             stream_events(stream, &shared, &wake);
         }
         *shared.lock().unwrap() = None;
-        let _ = wake.send(());
+        let _ = wake.send(Wake::Windows);
     });
     followed
 }
 
-fn stream_events(mut stream: UnixStream, shared: &Followed, wake: &Sender<()>) -> Option<()> {
+fn stream_events(mut stream: UnixStream, shared: &Followed, wake: &Sender<Wake>) -> Option<()> {
     stream.write_all(b"\"EventStream\"\n").ok()?;
     let mut windows = Windows::new();
     for line in BufReader::new(stream).lines() {
@@ -104,7 +105,7 @@ fn stream_events(mut stream: UnixStream, shared: &Followed, wake: &Sender<()>) -
         }
         if windows != before || shared.lock().unwrap().is_none() {
             *shared.lock().unwrap() = Some(windows.clone());
-            wake.send(()).ok()?;
+            wake.send(Wake::Windows).ok()?;
         }
     }
     None

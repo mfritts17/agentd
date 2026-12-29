@@ -6,7 +6,7 @@ use crate::git::{checkout, Checkout};
 use crate::mux::{detect_mux, window_root, Mux};
 use crate::niri::{by_pid, follow, niri_windows, Followed};
 use crate::procfs::{alive, ancestors};
-use crate::session::{load, lock, now, save, session_path, state_dir, Session};
+use crate::session::{listen, load, lock, now, save, session_path, state_dir, Session, Wake};
 use crate::transcript::{transcript_usage, UsageCache};
 use serde_json::{json, Value};
 use std::cmp::Reverse;
@@ -93,8 +93,8 @@ pub fn collect(ctx: &mut Ctx) -> Vec<Session> {
             if !s.transcript.is_empty() {
                 if let Some(u) = transcript_usage(&s.transcript, &mut ctx.usage) {
                     s.context_tokens = u.tokens;
-                    s.model = u.model;
-                    s.first_prompt = u.first_prompt;
+                    s.model = u.model.clone();
+                    s.first_prompt = u.first_prompt.clone();
                     // Esc fires no hook; the transcript records it after our last update
                     if u.interrupted && matches!(s.status.as_str(), "working" | "blocked") && u.mtime_ms > s.saved_ms {
                         mark_interrupted(s);
@@ -177,6 +177,7 @@ fn ring_bell(s: &Session) {
 pub fn cmd_watch(interval_ms: u64, bell: bool) -> ExitCode {
     let mut out = std::io::stdout().lock();
     let (wake, woken) = channel();
+    listen(wake.clone());
     let mut ctx = Ctx { niri: Some(follow(wake)), ..Default::default() };
     let interval = Duration::from_millis(interval_ms);
     let mut last = String::new();
@@ -222,10 +223,14 @@ pub fn cmd_watch(interval_ms: u64, bell: bool) -> ExitCode {
             approve::unpublish();
             return ExitCode::SUCCESS;
         }
-        // niri events wake us early; without niri, poll
-        if let Err(RecvTimeoutError::Disconnected) = woken.recv_timeout(interval) {
+        // hooks and niri events wake us early; polling catches the rest
+        let first = woken.recv_timeout(interval);
+        if let Err(RecvTimeoutError::Disconnected) = first {
             std::thread::sleep(interval);
         }
-        while woken.try_recv().is_ok() {}
+        if first.into_iter().chain(woken.try_iter()).any(|w| w == Wake::Sessions) {
+            // two writes can share an mtime
+            ctx.stored = None;
+        }
     }
 }

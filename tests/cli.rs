@@ -3,7 +3,7 @@
 
 use serde_json::{json, Value};
 use std::fs;
-use std::io::Write;
+use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -255,4 +255,25 @@ fn the_first_prompt_comes_from_the_transcript() {
     env.hook("claude", json!({"session_id": "p1", "hook_event_name": "UserPromptSubmit", "prompt": "yes", "transcript_path": transcript}));
     let s = env.session("p1");
     assert_eq!((s["first_prompt"].as_str(), s["prompt"].as_str()), (Some("fix the login"), Some("yes")));
+}
+
+#[test]
+fn a_hook_wakes_watch_at_once() {
+    let env = Env::new("wake");
+    fs::create_dir_all(env.path("agentd/sessions")).unwrap();
+    let mut watch = Command::new(env!("CARGO_BIN_EXE_agentd"))
+        .args(["watch", "60000"])
+        .env("XDG_RUNTIME_DIR", &env.dir)
+        .env("HOME", &env.dir)
+        .env_remove("NIRI_SOCKET")
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut lines = BufReader::new(watch.stdout.take().unwrap()).lines();
+    let mut total = || serde_json::from_str::<Value>(&lines.next().unwrap().unwrap()).unwrap()["total"].clone();
+    assert_eq!(total(), 0);
+    env.run(&["report", "--agent", "claude", "--id", "w1", "--status", "working"], "");
+    assert_eq!(total(), 1);
+    watch.kill().unwrap();
+    watch.wait().unwrap();
 }

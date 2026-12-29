@@ -1,6 +1,6 @@
 --!nonstrict
 -- Bar widget: robot glyph tinted by the most urgent status, one dot per session,
--- and a count of sessions that need you.
+-- and a count of sessions that need you. The 5 s heartbeat keeps its times fresh.
 
 local shared = require("./shared.luau")
 
@@ -85,10 +85,6 @@ end)
 
 function onClick()
   noctalia.togglePanel("marcf/agents:panel")
-end
-
-function update()
-  render()
 end
 
 render()
