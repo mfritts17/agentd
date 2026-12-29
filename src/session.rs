@@ -50,6 +50,8 @@ pub struct Session {
     #[serde(default)]
     pub model: String,
     #[serde(default)]
+    pub first_prompt: String,
+    #[serde(default)]
     pub context_tokens: u64,
     #[serde(default)]
     pub mux: Option<Mux>,
@@ -118,6 +120,7 @@ pub fn save(s: &Session) -> std::io::Result<()> {
     let tmp = path.with_extension(format!("tmp.{}", std::process::id()));
     let mut stored = s.clone();
     stored.model.clear();
+    stored.first_prompt.clear();
     stored.context_tokens = 0;
     stored.mux = None;
     stored.window_id = None;

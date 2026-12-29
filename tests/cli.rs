@@ -245,3 +245,14 @@ fn sessions_that_need_you_come_first_then_the_last_visited() {
     let order: Vec<&str> = snap["sessions"].as_array().unwrap().iter().filter_map(|s| s["id"].as_str()).collect();
     assert_eq!(order, ["d", "b", "c", "a"]);
 }
+
+#[test]
+fn the_first_prompt_comes_from_the_transcript() {
+    let env = Env::new("first_prompt");
+    let transcript = env.path("t.jsonl");
+    let user = |content: &str| json!({"type": "user", "message": {"content": content}}).to_string();
+    write(&transcript, &[user("<command-name>/model</command-name>"), user("fix the login"), user("yes")].join("\n"));
+    env.hook("claude", json!({"session_id": "p1", "hook_event_name": "UserPromptSubmit", "prompt": "yes", "transcript_path": transcript}));
+    let s = env.session("p1");
+    assert_eq!((s["first_prompt"].as_str(), s["prompt"].as_str()), (Some("fix the login"), Some("yes")));
+}

@@ -24,8 +24,6 @@
   "panel": {
     "interrupt": "Interrupt",
     "interrupt_hint": "Send Esc to the agent in {terminal}",
-    "end": "End this agent",
-    "end_confirm": "Click to end",
     "reply": "Reply to {agent}…",
     "no_window": "No niri window found for this agent"
   },

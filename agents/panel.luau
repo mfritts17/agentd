@@ -2,15 +2,14 @@
 -- Panel: every session, in `agentd watch` order, those of one repository (its
 -- worktrees too) or folder together under its name. Up / Down (or k / j) select a card
 -- and Enter jumps to its agent, as does clicking it. Actions: Allow / Deny (a
--- permission prompt waiting on Noctalia; also the a / d keys), Interrupt, End
--- (click twice to confirm), and a reply box for idle agents.
+-- permission prompt waiting on Noctalia; also the a / d keys), Interrupt, and
+-- a reply box for idle agents.
 
 local shared = require("./shared.luau")
 
 local snapshot = noctalia.state.get("agents.state")
 local selected = nil -- session id the keyboard is on
 local order = {} -- session ids as shown, top to bottom
-local confirmStop = nil -- session id armed for "End"
 local replies = {} -- session id -> reply draft
 local isOpen = false
 local askedAt = {} -- session id -> { pid, ms } of its waiting request, when first seen
@@ -81,23 +80,9 @@ local function actions(s)
       end,
     }))
   end
-  local armed = confirmStop == s.id
-  table.insert(buttons, ui.button({
-    text = armed and noctalia.tr("panel.end_confirm") or nil,
-    glyph = "x",
-    variant = armed and "destructive" or "ghost",
-    controlSize = "sm",
-    tooltip = noctalia.tr("panel.end"),
-    onClick = function()
-      if confirmStop == s.id then
-        confirmStop = nil
-        shared.run("stop", s.id, showError)
-      else
-        confirmStop = s.id
-      end
-      render()
-    end,
-  }))
+  if #buttons == 0 then
+    return nil
+  end
   return ui.row({ gap = 4, justify = "end" }, buttons)
 end
 
@@ -142,12 +127,16 @@ local function card(s, now)
       ui.label({ text = shared.when(s, now), color = "on_surface_variant", fontSize = 11 }),
     }),
   }
+  local first = s.first_prompt or ""
+  if first ~= "" then
+    table.insert(lines, ui.label({ text = first, fontSize = 12, maxLines = 1 }))
+  end
   if shared.asking(s) then
     table.insert(lines, ui.label({ text = shared.request(s), fontFamily = "monospace", fontSize = 12 }))
   elseif s.detail ~= nil and s.detail ~= "" then
     table.insert(lines, ui.label({ text = s.detail, color = info.color, fontSize = 12, maxLines = 2 }))
   end
-  if s.prompt ~= nil and s.prompt ~= "" then
+  if s.prompt ~= nil and s.prompt ~= "" and s.prompt ~= first then
     table.insert(lines, ui.label({ text = "› " .. s.prompt, color = "on_surface_variant", fontSize = 11, maxLines = 1 }))
   end
   local facts = shared.facts(s, now)
@@ -203,7 +192,8 @@ local function groupView(group, now)
       ui.glyph({ name = "folder", size = 14, color = "primary" }),
       ui.label({ text = group.folder:match("[^/]+$") or group.folder, fontWeight = "bold", fontSize = 12, maxLines = 1 }),
     }),
-    ui.row({ gap = 6, paddingH = 10, align = "stretch" }, {
+    ui.row({ gap = 6, align = "stretch" }, {
+      ui.box({ width = 4 }),
       ui.box({ width = 2, fill = "outline_variant" }),
       ui.column({ gap = 4, flexGrow = 1 }, cards),
     }),
@@ -305,7 +295,6 @@ function onOpen()
   isOpen = true
   noctalia.state.set("agents.panelOpen", true)
   snapshot = noctalia.state.get("agents.state")
-  confirmStop = nil
   askedAt = {}
   noteRequests()
   local urgent = snapshot and snapshot.sessions and snapshot.sessions[1]

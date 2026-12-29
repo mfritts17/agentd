@@ -94,6 +94,7 @@ pub fn collect(ctx: &mut Ctx) -> Vec<Session> {
                 if let Some(u) = transcript_usage(&s.transcript, &mut ctx.usage) {
                     s.context_tokens = u.tokens;
                     s.model = u.model;
+                    s.first_prompt = u.first_prompt;
                     // Esc fires no hook; the transcript records it after our last update
                     if u.interrupted && matches!(s.status.as_str(), "working" | "blocked") && u.mtime_ms > s.saved_ms {
                         mark_interrupted(s);
